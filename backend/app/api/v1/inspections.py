@@ -6,8 +6,9 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import get_current_user, get_inspection_service
+from app.api.deps import get_analysis_service, get_current_user, get_inspection_service
 from app.core.security import AuthenticatedUser
+from app.schemas.detection import ImageAnalysisOut
 from app.schemas.inspection import (
     InspectionCreate,
     InspectionDetailOut,
@@ -16,6 +17,7 @@ from app.schemas.inspection import (
     InspectionOut,
     InspectionUpdate,
 )
+from app.services.analysis_service import AnalysisService
 from app.services.inspection_service import InspectionService
 
 router = APIRouter(prefix="/inspections", tags=["inspections"])
@@ -102,3 +104,14 @@ async def delete_inspection_image(
     service: InspectionService = Depends(get_inspection_service),
 ) -> None:
     await service.delete_image(inspection_id, image_id, user)
+
+
+@router.post("/{inspection_id}/images/{image_id}/analyze", response_model=ImageAnalysisOut)
+async def analyze_inspection_image(
+    inspection_id: str,
+    image_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: AnalysisService = Depends(get_analysis_service),
+) -> ImageAnalysisOut:
+    """Run AI defect detection on one image (one image per call fits Vercel's time limit)."""
+    return await service.analyze_image(inspection_id, image_id, user)

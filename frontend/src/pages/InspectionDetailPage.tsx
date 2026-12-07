@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Loader2, Save, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Loader2, Save, ScanSearch, Trash2, Upload } from 'lucide-react'
 
+import { DetectionOverlay } from '../components/DetectionOverlay'
 import { ImageDropzone, type QueuedImageFile } from '../components/ImageDropzone'
 import { StatusBadge } from '../components/StatusBadge'
 import { useAuth } from '../hooks/useAuth'
@@ -25,6 +26,7 @@ export function InspectionDetailPage() {
 
   const [queuedFiles, setQueuedFiles] = useState<QueuedImageFile[]>([])
   const [uploading, setUploading] = useState(false)
+  const [analyzingIds, setAnalyzingIds] = useState<Set<string>>(new Set())
 
   const loadInspection = useCallback(async () => {
     if (!inspectionId) return
@@ -92,6 +94,28 @@ export function InspectionDetailPage() {
       setError(err instanceof Error ? err.message : 'Upload failed')
     } finally {
       setUploading(false)
+    }
+  }
+
+  const analyzeImages = async (imageIds: string[]) => {
+    if (!inspectionId || imageIds.length === 0) return
+    setError(null)
+    setAnalyzingIds(new Set(imageIds))
+    try {
+      // One request per image keeps each call inside Vercel's function time limit.
+      for (const id of imageIds) {
+        await api.analyzeInspectionImage(inspectionId, id)
+        setAnalyzingIds((prev) => {
+          const next = new Set(prev)
+          next.delete(id)
+          return next
+        })
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'AI analysis failed')
+    } finally {
+      setAnalyzingIds(new Set())
+      await loadInspection()
     }
   }
 
@@ -224,7 +248,23 @@ export function InspectionDetailPage() {
             <h2 className="text-sm font-semibold text-slate-100">
               Private Supabase Storage Imagery ({inspection.images.length})
             </h2>
-            <span className="font-mono text-[11px] text-slate-400">Signed URL Access</span>
+            {canModify && inspection.images.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => analyzeImages(inspection.images.map((i) => i.id))}
+                disabled={analyzingIds.size > 0}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
+              >
+                {analyzingIds.size > 0 ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <ScanSearch className="h-3.5 w-3.5" />
+                )}
+                {analyzingIds.size > 0 ? `Analyzing (${analyzingIds.size} left)...` : 'Run AI Analysis'}
+              </button>
+            ) : (
+              <span className="font-mono text-[11px] text-slate-400">Signed URL Access</span>
+            )}
           </div>
 
           {inspection.images.length === 0 ? (
@@ -232,13 +272,22 @@ export function InspectionDetailPage() {
               No runway images attached yet.
             </p>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4">
               {inspection.images.map((img) => (
                 <div
                   key={img.id}
                   className="overflow-hidden rounded-lg border border-slate-800 bg-[#070D19]"
                 >
-                  {img.original_signed_url ? (
+                  {img.original_signed_url && img.analyzed_at ? (
+                    <div className="p-3">
+                      <DetectionOverlay
+                        imageUrl={img.original_signed_url}
+                        alt={img.original_filename}
+                        defects={img.defects ?? []}
+                        mode={img.inference_mode}
+                      />
+                    </div>
+                  ) : img.original_signed_url ? (
                     <img
                       src={img.original_signed_url}
                       alt={img.original_filename}
@@ -257,18 +306,38 @@ export function InspectionDetailPage() {
                       <p className="font-mono text-[11px] text-slate-400">
                         {(img.file_size_bytes / (1024 * 1024)).toFixed(2)} MB
                         {img.width_px && img.height_px ? ` · ${img.width_px}x${img.height_px}` : ''}
+                        {img.analyzed_at
+                          ? ` · ${img.inference_mode === 'demo' ? 'DEMO' : 'YOLO'} ${img.model_version ?? ''}`
+                          : ' · not analyzed'}
                       </p>
                     </div>
-                    {canModify && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteImage(img.id)}
-                        className="rounded p-1.5 text-slate-400 hover:bg-red-500/10 hover:text-red-400"
-                        title="Delete image"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1">
+                      {canModify && (
+                        <button
+                          type="button"
+                          onClick={() => analyzeImages([img.id])}
+                          disabled={analyzingIds.size > 0}
+                          className="rounded p-1.5 text-slate-400 hover:bg-sky-500/10 hover:text-sky-300 disabled:opacity-40"
+                          title={img.analyzed_at ? 'Re-run AI analysis' : 'Run AI analysis'}
+                        >
+                          {analyzingIds.has(img.id) ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <ScanSearch className="h-4 w-4" />
+                          )}
+                        </button>
+                      )}
+                      {canModify && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteImage(img.id)}
+                          className="rounded p-1.5 text-slate-400 hover:bg-red-500/10 hover:text-red-400"
+                          title="Delete image"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               ))}

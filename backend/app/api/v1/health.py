@@ -21,5 +21,6 @@ async def health_check(settings: Settings = Depends(get_settings)) -> HealthOut:
         deployment_platform="vercel+supabase",
         supabase_configured=settings.is_supabase_configured,
         ai_inference_mode=settings.ai_inference_mode,
+        ai_inference_configured=settings.is_inference_configured,
         timestamp=datetime.now(timezone.utc),
     )

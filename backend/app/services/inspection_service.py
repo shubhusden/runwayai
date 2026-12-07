@@ -157,6 +157,9 @@ class InspectionService:
 
         base = self._to_inspection_out(row)
         raw_images = row.get("inspection_images") or []
+        defects_by_image: Dict[str, List[Dict[str, Any]]] = {}
+        for defect in row.get("defects") or []:
+            defects_by_image.setdefault(defect["image_id"], []).append(defect)
         images_out: List[InspectionImageOut] = []
 
         for img in raw_images:
@@ -197,8 +200,10 @@ class InspectionService:
                     inference_mode=img.get("inference_mode"),
                     model_version=img.get("model_version"),
                     uploaded_at=img.get("uploaded_at"),
+                    analyzed_at=img.get("analyzed_at"),
                     original_signed_url=orig_signed,
                     annotated_signed_url=ann_signed,
+                    defects=defects_by_image.get(img["id"], []),
                 )
             )
 

@@ -1,0 +1,110 @@
+# RunwayAI Inference Service (Phase 3)
+
+Independent FastAPI service that runs OpenCV preprocessing and the defect
+detector. The Vercel backend calls it with a short-lived signed URL of the
+private original image. No Docker: it is a plain Python process.
+
+## Modes (`INFERENCE_MODE`)
+
+| Mode | Behaviour |
+|---|---|
+| `auto` (default) | Loads YOLO weights from `YOLO_MODEL_PATH` if present, otherwise runs the **labelled demo** detector and reports a warning. |
+| `yolo` | Loads YOLO weights or refuses to start. Use this in production so a missing model can never quietly become demo output. |
+| `demo` | Always the demo detector. |
+
+Demo output is never presented as AI output: `inference_mode: "demo"`, a
+`demo_notice`, `is_demo: true` and `confidence: null` on every box, `demo_`
+class names, and a red "DEMO MODE - NOT AI DETECTIONS" banner on the
+annotated image. The backend stores it with `defects.is_demo = true`.
+
+Confidence is the model's visual certainty only. The service returns no
+severity; Phase 5 adds rule-based severity from explicit criteria.
+
+## Run locally (Windows PowerShell, from the repo root)
+
+```powershell
+python -m venv ml\.venv
+ml\.venv\Scripts\Activate.ps1
+# Demo mode / tests only (no PyTorch):
+pip install -r ml\requirements-service.txt
+# Or with YOLO (GPU build of PyTorch first, see ml\requirements.txt):
+# pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# pip install -r ml\requirements.txt
+
+cd ml
+$env:INFERENCE_API_KEY = "pick-a-long-random-string"
+$env:INFERENCE_MODE = "auto"
+$env:YOLO_MODEL_PATH = "models\runway_defect_yolo.pt"
+$env:YOLO_DEVICE = "0"   # RTX 3050; use "cpu" without CUDA
+uvicorn inference.app:app --port 8001
+```
+
+Then set the backend's `.env`:
+
+```
+AI_INFERENCE_SERVICE_URL=http://localhost:8001
+AI_INFERENCE_API_KEY=<same key>
+AI_INFERENCE_MODE=demo        # "yolo" makes the backend reject demo results
+```
+
+For local Supabase on `http://127.0.0.1:54321`, also set
+`INFERENCE_ALLOWED_IMAGE_HOSTS=*.supabase.co,127.0.0.1` and
+`INFERENCE_ALLOW_HTTP_URLS=true` on the service.
+
+## Try it without the backend
+
+```powershell
+cd ml
+python -m inference.cli path\to\runway.jpg --out annotated
+curl.exe -H "X-API-Key: $env:INFERENCE_API_KEY" -F "file=@path\to\runway.jpg" http://localhost:8001/v1/detect/upload
+```
+
+## API
+
+| Method | Path | Auth | Body |
+|---|---|---|---|
+| GET | `/health` | none | mode and model version only |
+| GET | `/v1/model` | key | detector details, class map, warnings |
+| POST | `/v1/detect` | key | `{"image_url": "<signed url>", "return_annotated": true}` |
+| POST | `/v1/detect/upload` | key | multipart `file`, optional `return_annotated` |
+
+Auth is `X-API-Key: <key>` or `Authorization: Bearer <key>`. Without
+`INFERENCE_API_KEY` every detect call is refused unless
+`INFERENCE_ALLOW_UNAUTHENTICATED=true` (local development only).
+
+URL fetching only accepts `https` hosts matching
+`INFERENCE_ALLOWED_IMAGE_HOSTS` (default `*.supabase.co`), does not follow
+redirects, and stops at `MAX_UPLOAD_SIZE_MB` (default 25).
+
+## Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `INFERENCE_MODE` | `auto` | `auto`, `yolo` or `demo` |
+| `INFERENCE_API_KEY` | (none) | shared secret with the backend (`AI_INFERENCE_API_KEY` also read) |
+| `YOLO_MODEL_PATH` | `models/runway_defect_yolo.pt` | `.pt` or exported `.onnx` |
+| `YOLO_CONFIDENCE_THRESHOLD` | `0.35` | minimum model confidence returned |
+| `YOLO_IOU_THRESHOLD` | `0.5` | NMS IoU |
+| `YOLO_IMAGE_SIZE` | `640` | inference size; match training `--imgsz` |
+| `YOLO_DEVICE` | `cpu` | `0` for the first CUDA GPU |
+| `INFERENCE_ALLOWED_IMAGE_HOSTS` | `*.supabase.co` | comma-separated host patterns |
+| `INFERENCE_ALLOW_HTTP_URLS` | `false` | allow `http://` (local Supabase) |
+| `INFERENCE_MAX_SIDE_PX` | `4096` | downscale larger images before inference |
+| `INFERENCE_APPLY_CLAHE` | `false` | CLAHE illumination normalization (evaluate first) |
+| `INFERENCE_CORS_ORIGINS` | (none) | only if a browser calls the service directly |
+
+## Plugging in trained weights
+
+Train with `ml/training/train.py`; it writes `ml/models/runway_defect_yolo.pt`
+plus a `.pt.json` sidecar with `model_version`, classes, dataset hash and
+validation metrics. Restart the service. Class names are mapped to RunwayAI
+categories via `runway_cv/taxonomy.py` (also understands common public-dataset
+names such as `D00`, `D40`, `pothole`, `crack`); unknown classes are dropped
+and listed by `/v1/model`. Any other model can be added by subclassing
+`runway_cv.detectors.BaseDefectDetector`.
+
+## Hosting
+
+Any Python host that keeps a process warm works (the migration plan suggests
+Modal; a GPU is optional). Vercel Functions cannot host it because PyTorch and
+Ultralytics exceed the bundle limit. Deployment is Phase 10.
