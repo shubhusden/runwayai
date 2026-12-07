@@ -1,0 +1,52 @@
+# RunwayAI — AI-Powered Runway Inspection & Defect Monitoring System
+
+> **Academic Prototype Notice:** RunwayAI is an open-source academic prototype and decision-support system. It is **not** a certified aviation inspection authority and must never be used independently to determine runway operational safety. All automated detections and preliminary severity assessments require qualified human verification.
+
+RunwayAI is a cloud-native, AI-powered airport runway inspection platform built on **Vercel**, **Supabase**, **FastAPI**, **React**, and **Ultralytics YOLO**.
+
+---
+
+## Key Capabilities
+
+- **Authentication & RBAC (Supabase Auth):** Registration, login, logout, password recovery, user profiles, protected routes, and role-based permissions (`inspector`, `admin`, `researcher`, `viewer`).
+- **Inspection Management & Direct Storage Uploads:** Airport/runway metadata management and direct browser-to-Supabase private bucket uploads with signed URLs.
+- **Modular Computer Vision Pipeline (`ml/`):** OpenCV preprocessing and Ultralytics YOLO + PyTorch defect detection for **Surface Cracks**, **Potholes & Surface Deterioration**, and **Foreign Object Debris (FOD)** (with planned support for **Standing Water** and **Runway Marking Deterioration**), plus an explicitly labeled demonstration mode when trained weights are absent.
+- **Preliminary Severity Assessment:** Rule-based severity (`Critical`, `High`, `Medium`, `Low`) strictly decoupled from model detection confidence.
+- **Historical Inspection Comparison:** Cross-date comparison for the same runway section with OpenCV image alignment validation and explicit uncertainty reporting.
+- **Automated PDF Reports:** Aviation-styled inspection reports generated with Python ReportLab and stored in private Supabase Storage.
+
+---
+
+## Technology Stack
+
+- **Frontend:** React, TypeScript, Tailwind CSS, Recharts (`@supabase/supabase-js`)
+- **Backend API:** Python, FastAPI, Pydantic (Vercel Native Python Runtime)
+- **AI / Computer Vision:** Ultralytics YOLO, PyTorch, OpenCV (Independent Inference Service)
+- **Database, Auth & Storage:** Supabase (PostgreSQL + RLS, Supabase Auth, Private Storage Buckets)
+- **PDF Reporting:** Python ReportLab
+- **Hosting & CI/CD:** Vercel + GitHub *(No Docker or Docker Compose)*
+- **License:** GNU AGPL-3.0
+
+---
+
+## Development Status
+
+Current milestone: **Phase 1 Completed — Research and Architecture**  
+See [docs/phase-tracker.md](docs/phase-tracker.md) for the 10-phase roadmap.
+
+---
+
+## Documentation
+
+- [Technical Architecture](docs/architecture.md)
+- [Research & ML Strategy](docs/research-and-ml-strategy.md)
+- [UI & Design System Wireframes](docs/ui-design-plan.md)
+- [Vercel + Supabase Setup & Deployment Guide](docs/deployment-vercel-supabase.md)
+- [Development Phase Tracker](docs/phase-tracker.md)
+- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
+
+---
+
+## License
+
+Licensed under the **GNU Affero General Public License v3.0 (GNU AGPL-3.0)** — see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
