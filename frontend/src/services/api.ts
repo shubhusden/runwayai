@@ -1,0 +1,157 @@
+import { supabase } from './supabase'
+import type {
+  Airport,
+  HealthStatus,
+  Inspection,
+  InspectionDetail,
+  InspectionImage,
+  Profile,
+  Runway,
+} from '../types/api'
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '')
+
+async function getAccessToken(): Promise<string> {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.')
+  }
+  const { data, error } = await supabase.auth.getSession()
+  if (error || !data.session?.access_token) {
+    throw new Error('Active session not found. Please sign in again.')
+  }
+  return data.session.access_token
+}
+
+async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+  requireAuth = true,
+): Promise<T> {
+  const headers = new Headers(options.headers)
+  if (!headers.has('Content-Type') && options.body) {
+    headers.set('Content-Type', 'application/json')
+  }
+  if (requireAuth) {
+    const token = await getAccessToken()
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+  })
+
+  if (!response.ok) {
+    let message = `Request failed (${response.status})`
+    try {
+      const errBody = (await response.json()) as { detail?: string }
+      if (errBody.detail) message = errBody.detail
+    } catch {
+      // Ignore JSON parse error
+    }
+    throw new Error(message)
+  }
+
+  if (response.status === 204) {
+    return undefined as T
+  }
+  return (await response.json()) as T
+}
+
+export const api = {
+  getHealth: () => apiRequest<HealthStatus>('/health', {}, false),
+
+  getMe: () => apiRequest<Profile>('/auth/me'),
+  updateMe: (fullName: string) =>
+    apiRequest<Profile>('/auth/me', {
+      method: 'PATCH',
+      body: JSON.stringify({ full_name: fullName }),
+    }),
+
+  listAirports: () => apiRequest<Airport[]>('/airports'),
+  createAirport: (payload: { airport_name: string; airport_code?: string; location?: string }) =>
+    apiRequest<Airport>('/airports', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listRunways: (airportId: string) => apiRequest<Runway[]>(`/airports/${airportId}/runways`),
+  createRunway: (
+    airportId: string,
+    payload: { runway_identifier: string; runway_length?: number; runway_width?: number },
+  ) =>
+    apiRequest<Runway>(`/airports/${airportId}/runways`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  listInspections: (filters?: {
+    search?: string
+    airport_id?: string
+    runway_id?: string
+    status?: string
+    date_from?: string
+    date_to?: string
+  }) => {
+    const params = new URLSearchParams()
+    if (filters?.search) params.set('search', filters.search)
+    if (filters?.airport_id) params.set('airport_id', filters.airport_id)
+    if (filters?.runway_id) params.set('runway_id', filters.runway_id)
+    if (filters?.status) params.set('status', filters.status)
+    if (filters?.date_from) params.set('date_from', filters.date_from)
+    if (filters?.date_to) params.set('date_to', filters.date_to)
+    const qs = params.toString()
+    return apiRequest<Inspection[]>(`/inspections${qs ? `?${qs}` : ''}`)
+  },
+
+  createInspection: (payload: {
+    airport_id?: string
+    runway_id?: string
+    airport_name?: string
+    airport_code?: string
+    runway_identifier?: string
+    inspection_date: string
+    runway_section: string
+    notes?: string
+  }) =>
+    apiRequest<InspectionDetail>('/inspections', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getInspection: (inspectionId: string) =>
+    apiRequest<InspectionDetail>(`/inspections/${inspectionId}`),
+
+  updateInspection: (
+    inspectionId: string,
+    payload: { inspection_date?: string; runway_section?: string; notes?: string },
+  ) =>
+    apiRequest<InspectionDetail>(`/inspections/${inspectionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteInspection: (inspectionId: string) =>
+    apiRequest<void>(`/inspections/${inspectionId}`, { method: 'DELETE' }),
+
+  registerInspectionImage: (
+    inspectionId: string,
+    payload: {
+      storage_path: string
+      original_filename: string
+      content_type: string
+      file_size_bytes: number
+      width_px?: number
+      height_px?: number
+    },
+  ) =>
+    apiRequest<InspectionImage>(`/inspections/${inspectionId}/images`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteInspectionImage: (inspectionId: string, imageId: string) =>
+    apiRequest<void>(`/inspections/${inspectionId}/images/${imageId}`, {
+      method: 'DELETE',
+    }),
+}

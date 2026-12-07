@@ -1,0 +1,38 @@
+"""Authenticated user profile endpoints backed by Supabase Auth + profiles table."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends
+
+from app.api.deps import get_current_user, get_supabase_gateway
+from app.core.security import AuthenticatedUser
+from app.integrations.supabase_client import SupabaseGateway
+from app.schemas.auth import ProfileOut, ProfileUpdate
+
+router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.get("/me", response_model=ProfileOut)
+async def get_my_profile(
+    user: AuthenticatedUser = Depends(get_current_user),
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+) -> ProfileOut:
+    profile = await gateway.get_profile(user.user_id, user.raw_token)
+    if profile:
+        return ProfileOut(**profile)
+    return ProfileOut(
+        id=user.user_id,
+        email=user.email,
+        full_name=user.full_name,
+        role=user.role if user.role in {"inspector", "admin", "researcher", "viewer"} else "inspector",
+    )
+
+
+@router.patch("/me", response_model=ProfileOut)
+async def update_my_profile(
+    payload: ProfileUpdate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+) -> ProfileOut:
+    updated = await gateway.update_profile(user.user_id, payload.full_name.strip(), user.raw_token)
+    return ProfileOut(**updated)

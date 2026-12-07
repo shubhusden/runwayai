@@ -1,0 +1,3 @@
+# Root Python dependencies for Vercel Serverless Runtime (api/index.py)
+# Intentionally lightweight (no PyTorch/Ultralytics/OpenCV) to stay well within Vercel limits.
+-r backend/requirements.txt

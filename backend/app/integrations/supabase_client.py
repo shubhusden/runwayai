@@ -1,0 +1,305 @@
+"""Async Supabase REST (PostgREST) & Storage gateway built on httpx."""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+from urllib.parse import quote
+
+import httpx
+
+from app.core.config import Settings
+from app.core.exceptions import UpstreamError
+
+
+class SupabaseGateway:
+    """Thin async client for Supabase PostgREST and Storage REST APIs."""
+
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.base_url = settings.supabase_url.rstrip("/")
+
+    def _require_configured(self) -> None:
+        if not self.base_url or not (
+            self.settings.supabase_anon_key or self.settings.supabase_service_role_key
+        ):
+            raise UpstreamError(
+                "Supabase is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY/SUPABASE_SERVICE_ROLE_KEY.",
+                status_code=503,
+            )
+
+    def _rest_headers(self, user_token: Optional[str] = None, prefer: Optional[str] = None) -> Dict[str, str]:
+        self._require_configured()
+        api_key = self.settings.supabase_anon_key or self.settings.supabase_service_role_key
+        bearer = user_token or self.settings.supabase_service_role_key or api_key
+        headers = {
+            "apikey": api_key,
+            "Authorization": f"Bearer {bearer}",
+            "Content-Type": "application/json",
+        }
+        if prefer:
+            headers["Prefer"] = prefer
+        return headers
+
+    def _storage_headers(self, user_token: Optional[str] = None) -> Dict[str, str]:
+        self._require_configured()
+        bearer = self.settings.supabase_service_role_key or user_token or self.settings.supabase_anon_key
+        api_key = self.settings.supabase_service_role_key or self.settings.supabase_anon_key
+        return {
+            "apikey": api_key,
+            "Authorization": f"Bearer {bearer}",
+        }
+
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        headers: Dict[str, str],
+        params: Optional[Dict[str, str]] = None,
+        json_body: Any = None,
+    ) -> Any:
+        url = f"{self.base_url}{path}"
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.request(method, url, headers=headers, params=params, json=json_body)
+
+        if resp.status_code >= 400:
+            detail = resp.text
+            try:
+                parsed = resp.json()
+                detail = parsed.get("message") or parsed.get("error") or parsed.get("hint") or detail
+            except Exception:
+                pass
+            raise UpstreamError(f"Supabase error ({resp.status_code}): {detail}", status_code=resp.status_code)
+
+        if not resp.content:
+            return None
+        return resp.json()
+
+    # ------------------------------------------------------------------
+    # Profiles
+    # ------------------------------------------------------------------
+    async def get_profile(self, user_id: str, user_token: str) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "GET",
+            "/rest/v1/profiles",
+            headers=self._rest_headers(user_token),
+            params={"id": f"eq.{user_id}", "select": "id,full_name,email,role,created_at"},
+        )
+        return rows[0] if rows else None
+
+    async def update_profile(self, user_id: str, full_name: str, user_token: str) -> Dict[str, Any]:
+        rows = await self._request(
+            "PATCH",
+            "/rest/v1/profiles",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            params={"id": f"eq.{user_id}", "select": "id,full_name,email,role,created_at"},
+            json_body={"full_name": full_name},
+        )
+        if not rows:
+            raise UpstreamError("Profile update returned no record", status_code=404)
+        return rows[0]
+
+    # ------------------------------------------------------------------
+    # Airports & Runways
+    # ------------------------------------------------------------------
+    async def list_airports(self, user_token: str) -> List[Dict[str, Any]]:
+        return await self._request(
+            "GET",
+            "/rest/v1/airports",
+            headers=self._rest_headers(user_token),
+            params={"select": "id,airport_name,airport_code,location,created_at", "order": "airport_name.asc"},
+        )
+
+    async def find_airport_by_name(self, airport_name: str, user_token: str) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "GET",
+            "/rest/v1/airports",
+            headers=self._rest_headers(user_token),
+            params={
+                "airport_name": f"ilike.{airport_name.strip()}",
+                "select": "id,airport_name,airport_code,location,created_at",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    async def create_airport(self, payload: Dict[str, Any], user_token: str) -> Dict[str, Any]:
+        rows = await self._request(
+            "POST",
+            "/rest/v1/airports",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            json_body=payload,
+        )
+        return rows[0]
+
+    async def list_runways(self, airport_id: str, user_token: str) -> List[Dict[str, Any]]:
+        return await self._request(
+            "GET",
+            "/rest/v1/runways",
+            headers=self._rest_headers(user_token),
+            params={
+                "airport_id": f"eq.{airport_id}",
+                "select": "id,airport_id,runway_identifier,runway_length,runway_width,created_at",
+                "order": "runway_identifier.asc",
+            },
+        )
+
+    async def find_runway(self, airport_id: str, runway_identifier: str, user_token: str) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "GET",
+            "/rest/v1/runways",
+            headers=self._rest_headers(user_token),
+            params={
+                "airport_id": f"eq.{airport_id}",
+                "runway_identifier": f"eq.{runway_identifier.strip()}",
+                "select": "id,airport_id,runway_identifier,runway_length,runway_width,created_at",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    async def create_runway(self, payload: Dict[str, Any], user_token: str) -> Dict[str, Any]:
+        rows = await self._request(
+            "POST",
+            "/rest/v1/runways",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            json_body=payload,
+        )
+        return rows[0]
+
+    # ------------------------------------------------------------------
+    # Inspections & Inspection Images
+    # ------------------------------------------------------------------
+    async def list_inspections(
+        self,
+        user_token: str,
+        *,
+        airport_id: Optional[str] = None,
+        runway_id: Optional[str] = None,
+        status: Optional[str] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        params: List[tuple[str, str]] = [
+            (
+                "select",
+                "id,user_id,airport_id,runway_id,inspection_date,runway_section,notes,status,created_at,updated_at,"
+                "airports(airport_name,airport_code),runways(runway_identifier),inspection_images(id)",
+            ),
+            ("order", "inspection_date.desc,created_at.desc"),
+        ]
+        if airport_id:
+            params.append(("airport_id", f"eq.{airport_id}"))
+        if runway_id:
+            params.append(("runway_id", f"eq.{runway_id}"))
+        if status:
+            params.append(("status", f"eq.{status}"))
+        if date_from:
+            params.append(("inspection_date", f"gte.{date_from}"))
+        if date_to:
+            params.append(("inspection_date", f"lte.{date_to}"))
+
+        url = f"{self.base_url}/rest/v1/inspections"
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(url, headers=self._rest_headers(user_token), params=params)
+        if resp.status_code >= 400:
+            raise UpstreamError(f"Supabase error ({resp.status_code}): {resp.text}", status_code=resp.status_code)
+        return resp.json()
+
+    async def get_inspection(self, inspection_id: str, user_token: str) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "GET",
+            "/rest/v1/inspections",
+            headers=self._rest_headers(user_token),
+            params={
+                "id": f"eq.{inspection_id}",
+                "select": (
+                    "id,user_id,airport_id,runway_id,inspection_date,runway_section,notes,status,created_at,updated_at,"
+                    "airports(airport_name,airport_code),runways(runway_identifier),"
+                    "inspection_images(id,inspection_id,original_image_path,annotated_image_path,original_filename,"
+                    "content_type,file_size_bytes,width_px,height_px,inference_mode,model_version,uploaded_at)"
+                ),
+            },
+        )
+        return rows[0] if rows else None
+
+    async def create_inspection(self, payload: Dict[str, Any], user_token: str) -> Dict[str, Any]:
+        rows = await self._request(
+            "POST",
+            "/rest/v1/inspections",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            json_body=payload,
+        )
+        return rows[0]
+
+    async def update_inspection(
+        self, inspection_id: str, payload: Dict[str, Any], user_token: str
+    ) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "PATCH",
+            "/rest/v1/inspections",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            params={"id": f"eq.{inspection_id}"},
+            json_body=payload,
+        )
+        return rows[0] if rows else None
+
+    async def delete_inspection(self, inspection_id: str, user_token: str) -> None:
+        await self._request(
+            "DELETE",
+            "/rest/v1/inspections",
+            headers=self._rest_headers(user_token),
+            params={"id": f"eq.{inspection_id}"},
+        )
+
+    async def register_inspection_image(self, payload: Dict[str, Any], user_token: str) -> Dict[str, Any]:
+        rows = await self._request(
+            "POST",
+            "/rest/v1/inspection_images",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            json_body=payload,
+        )
+        return rows[0]
+
+    async def delete_inspection_image(self, image_id: str, user_token: str) -> None:
+        await self._request(
+            "DELETE",
+            "/rest/v1/inspection_images",
+            headers=self._rest_headers(user_token),
+            params={"id": f"eq.{image_id}"},
+        )
+
+    # ------------------------------------------------------------------
+    # Private Storage Signed URLs & Object Management
+    # ------------------------------------------------------------------
+    async def create_signed_url(
+        self,
+        bucket: str,
+        object_path: str,
+        *,
+        expires_in: int = 3600,
+        user_token: Optional[str] = None,
+    ) -> Optional[str]:
+        encoded_path = quote(object_path.lstrip("/"), safe="/")
+        data = await self._request(
+            "POST",
+            f"/storage/v1/object/sign/{bucket}/{encoded_path}",
+            headers={**self._storage_headers(user_token), "Content-Type": "application/json"},
+            json_body={"expiresIn": expires_in},
+        )
+        signed_path = data.get("signedURL") or data.get("signedUrl")
+        if not signed_path:
+            return None
+        if signed_path.startswith("http"):
+            return signed_path
+        if signed_path.startswith("/storage/v1"):
+            return f"{self.base_url}{signed_path}"
+        return f"{self.base_url}/storage/v1{signed_path}"
+
+    async def delete_storage_object(
+        self, bucket: str, object_path: str, user_token: Optional[str] = None
+    ) -> None:
+        encoded_path = quote(object_path.lstrip("/"), safe="/")
+        url = f"{self.base_url}/storage/v1/object/{bucket}/{encoded_path}"
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            await client.delete(url, headers=self._storage_headers(user_token))

@@ -1,0 +1,11 @@
+# RunwayAI Ultralytics YOLO Dataset Configuration (Initial 3-Class Model)
+path: ./processed
+train: images/train
+val: images/val
+test: images/test
+
+nc: 3
+names:
+  0: surface_crack
+  1: pothole_deterioration
+  2: fod

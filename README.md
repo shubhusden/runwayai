@@ -29,9 +29,30 @@ RunwayAI is a cloud-native, AI-powered airport runway inspection platform built 
 
 ---
 
+## Local Development (Without Docker)
+
+1. Copy `.env.example` to `.env` (for backend) and `frontend/.env.local` (for Vite `VITE_*` variables), then fill in your Supabase project keys.
+2. Apply `supabase/migrations/0001_initial_schema.sql` and `supabase/migrations/0002_rls_and_storage.sql` to your Supabase project.
+3. **Run FastAPI backend:**
+   ```powershell
+   cd backend
+   .\.venv\Scripts\uvicorn.exe app.main:app --reload --port 8000
+   ```
+4. **Run React frontend:**
+   ```powershell
+   cd frontend
+   npm.cmd run dev
+   ```
+5. **Run verification checks:**
+   - Backend tests: `cd backend && .\.venv\Scripts\python.exe -m pytest -v`
+   - ML dataset tests: `cd ml && ..\backend\.venv\Scripts\python.exe -m pytest -v`
+   - Frontend build: `cd frontend && npm.cmd run build`
+
+---
+
 ## Development Status
 
-Current milestone: **Phase 1 Completed — Research and Architecture**  
+Current milestone: **Phase 2 Completed — Dataset and Application Foundation**  
 See [docs/phase-tracker.md](docs/phase-tracker.md) for the 10-phase roadmap.
 
 ---

@@ -3,7 +3,7 @@
 | Phase | Scope | Status | Notes |
 |---|---|---|---|
 | **Phase 1** | Research & Architecture | **Completed** | Research & ML strategy, Vercel + Supabase architecture, 8-table PostgreSQL schema + RLS + private storage buckets, UI wireframes, GNU AGPL-3.0 `LICENSE`, repo & Vercel config |
-| **Phase 2** | Dataset & Application Foundation | Pending | YOLO dataset manifest/validation/split pipeline, FastAPI Vercel backend, Supabase Auth (login/register/recovery/profile), direct browser-to-Supabase upload, React aviation UI shell |
+| **Phase 2** | Dataset & Application Foundation | **Completed** | YOLO dataset validation/split CLI & tests (`ml/datasets/`), Vercel FastAPI backend (`api/index.py`, `backend/`), Supabase Auth + RBAC + direct browser-to-Supabase upload, React aviation UI |
 | **Phase 3** | Initial AI Model Development | Pending | OpenCV preprocessing, YOLO training & evaluation, independent inference API, backend integration, initial detections |
 | **Phase 4** | Advanced Defect Detection | Pending | Accuracy tuning, standing water & marking deterioration categories, zoom/bbox canvas, category filters, FP/FN analysis |
 | **Phase 5** | Severity Assessment | Pending | Rule-based preliminary severity scoring decoupled from confidence, explicit threshold transparency, severity dashboard |
