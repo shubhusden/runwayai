@@ -217,7 +217,9 @@ class SupabaseGateway:
                     "id,user_id,airport_id,runway_id,inspection_date,runway_section,notes,status,created_at,updated_at,"
                     "airports(airport_name,airport_code),runways(runway_identifier),"
                     "inspection_images(id,inspection_id,original_image_path,annotated_image_path,original_filename,"
-                    "content_type,file_size_bytes,width_px,height_px,inference_mode,model_version,uploaded_at)"
+                    "content_type,file_size_bytes,width_px,height_px,inference_mode,model_version,uploaded_at,analyzed_at),"
+                    "defects(id,image_id,defect_category,class_name,confidence_score,bounding_box,severity,"
+                    "measured_dimensions,is_verified_criteria,severity_rationale,is_demo,model_version,created_at)"
                 ),
             },
         )
@@ -261,6 +263,40 @@ class SupabaseGateway:
         )
         return rows[0]
 
+    async def update_inspection_image(
+        self, image_id: str, payload: Dict[str, Any], user_token: str
+    ) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "PATCH",
+            "/rest/v1/inspection_images",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            params={"id": f"eq.{image_id}"},
+            json_body=payload,
+        )
+        return rows[0] if rows else None
+
+    # ------------------------------------------------------------------
+    # Defects (AI detections)
+    # ------------------------------------------------------------------
+    async def replace_image_defects(
+        self, image_id: str, rows: List[Dict[str, Any]], user_token: str
+    ) -> List[Dict[str, Any]]:
+        """Delete previous detections for the image, then insert the new set."""
+        await self._request(
+            "DELETE",
+            "/rest/v1/defects",
+            headers=self._rest_headers(user_token),
+            params={"image_id": f"eq.{image_id}"},
+        )
+        if not rows:
+            return []
+        return await self._request(
+            "POST",
+            "/rest/v1/defects",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            json_body=rows,
+        )
+
     async def delete_inspection_image(self, image_id: str, user_token: str) -> None:
         await self._request(
             "DELETE",
@@ -295,6 +331,24 @@ class SupabaseGateway:
         if signed_path.startswith("/storage/v1"):
             return f"{self.base_url}{signed_path}"
         return f"{self.base_url}/storage/v1{signed_path}"
+
+    async def upload_storage_object(
+        self,
+        bucket: str,
+        object_path: str,
+        content: bytes,
+        content_type: str,
+        user_token: Optional[str] = None,
+    ) -> None:
+        encoded_path = quote(object_path.lstrip("/"), safe="/")
+        url = f"{self.base_url}/storage/v1/object/{bucket}/{encoded_path}"
+        headers = {**self._storage_headers(user_token), "Content-Type": content_type, "x-upsert": "true"}
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(url, headers=headers, content=content)
+        if resp.status_code >= 400:
+            raise UpstreamError(
+                f"Supabase storage upload failed ({resp.status_code}): {resp.text}", status_code=502
+            )
 
     async def delete_storage_object(
         self, bucket: str, object_path: str, user_token: Optional[str] = None

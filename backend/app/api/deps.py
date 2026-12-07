@@ -10,7 +10,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.config import Settings, get_settings
 from app.core.exceptions import AuthenticationError
 from app.core.security import AuthenticatedUser, verify_supabase_jwt
+from app.integrations.inference_client import InferenceClient
 from app.integrations.supabase_client import SupabaseGateway
+from app.services.analysis_service import AnalysisService
 from app.services.inspection_service import InspectionService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -41,9 +43,13 @@ async def get_current_user(
                     full_name=profile.get("full_name") or user.full_name,
                     email=profile.get("email") or user.email,
                 )
+            else:
+                # No profile row: never trust user-editable user_metadata for the role.
+                user = replace(user, role="viewer")
         except Exception:
-            # Fall back to verified JWT claims if profile lookup fails transiently.
-            pass
+            # Profile lookup failed: fall back to least privilege, because
+            # user_metadata.role in the JWT can be edited by the user.
+            user = replace(user, role="viewer")
 
     return user
 
@@ -53,3 +59,15 @@ def get_inspection_service(
     settings: Settings = Depends(get_settings),
 ) -> InspectionService:
     return InspectionService(gateway=gateway, settings=settings)
+
+
+def get_inference_client(settings: Settings = Depends(get_settings)) -> InferenceClient:
+    return InferenceClient(settings)
+
+
+def get_analysis_service(
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+    inference: InferenceClient = Depends(get_inference_client),
+    settings: Settings = Depends(get_settings),
+) -> AnalysisService:
+    return AnalysisService(gateway=gateway, inference=inference, settings=settings)

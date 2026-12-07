@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import type {
   Airport,
   HealthStatus,
+  ImageAnalysis,
   Inspection,
   InspectionDetail,
   InspectionImage,
@@ -148,6 +149,11 @@ export const api = {
     apiRequest<InspectionImage>(`/inspections/${inspectionId}/images`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+
+  analyzeInspectionImage: (inspectionId: string, imageId: string) =>
+    apiRequest<ImageAnalysis>(`/inspections/${inspectionId}/images/${imageId}/analyze`, {
+      method: 'POST',
     }),
 
   deleteInspectionImage: (inspectionId: string, imageId: string) =>

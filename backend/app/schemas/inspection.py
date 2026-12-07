@@ -7,6 +7,8 @@ from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
+from app.schemas.detection import DefectOut
+
 
 InspectionStatus = Literal["draft", "uploaded", "analyzing", "analyzed", "failed"]
 
@@ -90,8 +92,10 @@ class InspectionImageOut(BaseModel):
     inference_mode: Optional[str] = None
     model_version: Optional[str] = None
     uploaded_at: Optional[datetime] = None
+    analyzed_at: Optional[datetime] = None
     original_signed_url: Optional[str] = None
     annotated_signed_url: Optional[str] = None
+    defects: List[DefectOut] = Field(default_factory=list)
 
 
 class InspectionOut(BaseModel):
@@ -122,4 +126,5 @@ class HealthOut(BaseModel):
     deployment_platform: str
     supabase_configured: bool
     ai_inference_mode: str
+    ai_inference_configured: bool = False
     timestamp: datetime

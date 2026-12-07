@@ -1,0 +1,12 @@
+# Inference service + preprocessing WITHOUT PyTorch (enough for demo mode,
+# tests and CI). Add requirements.txt for YOLO training / inference.
+opencv-python-headless>=4.10.0
+pillow>=10.4.0
+numpy>=1.26.4
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+pydantic>=2.7.0,<3.0.0
+httpx>=0.28.0,<1.0.0
+python-multipart>=0.0.9,<1.0.0
+PyYAML>=6.0.2
+pytest>=8.3.0

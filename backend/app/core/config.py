@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     ai_inference_mode: str = "demo"
     ai_inference_service_url: str = ""
     ai_inference_api_key: str = ""
+    # Keep below Vercel's function maxDuration (30 s in vercel.json).
+    ai_inference_timeout_seconds: float = Field(default=25.0, gt=0, le=300)
+    ai_inference_signed_url_seconds: int = Field(default=300, ge=60, le=3600)
     yolo_confidence_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
 
     # CORS
@@ -72,6 +75,10 @@ class Settings(BaseSettings):
         if self.supabase_url.strip():
             return f"{self.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
         return ""
+
+    @property
+    def is_inference_configured(self) -> bool:
+        return bool(self.ai_inference_service_url.strip())
 
     @property
     def is_supabase_configured(self) -> bool:

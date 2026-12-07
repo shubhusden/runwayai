@@ -4,7 +4,7 @@
 |---|---|---|---|
 | **Phase 1** | Research & Architecture | **Completed** | Research & ML strategy, Vercel + Supabase architecture, 8-table PostgreSQL schema + RLS + private storage buckets, UI wireframes, GNU AGPL-3.0 `LICENSE`, repo & Vercel config |
 | **Phase 2** | Dataset & Application Foundation | **Completed** | YOLO dataset validation/split CLI & tests (`ml/datasets/`), Vercel FastAPI backend (`api/index.py`, `backend/`), Supabase Auth + RBAC + direct browser-to-Supabase upload, React aviation UI |
-| **Phase 3** | Initial AI Model Development | Pending | OpenCV preprocessing, YOLO training & evaluation, independent inference API, backend integration, initial detections |
+| **Phase 3** | Initial AI Model Development | **Completed (awaiting dataset/weights)** | OpenCV preprocessing (`ml/runway_cv`), pluggable detector interface with YOLO + labelled demo providers, independent inference API (`ml/inference`), YOLO train/evaluate/export scripts, backend analyze endpoint persisting detections (migration `0003`), detection overlay UI. First real model needs a curated dataset. |
 | **Phase 4** | Advanced Defect Detection | Pending | Accuracy tuning, standing water & marking deterioration categories, zoom/bbox canvas, category filters, FP/FN analysis |
 | **Phase 5** | Severity Assessment | Pending | Rule-based preliminary severity scoring decoupled from confidence, explicit threshold transparency, severity dashboard |
 | **Phase 6** | Backend & Database Integration | Pending | Complete REST endpoints, persistent PostgreSQL inspection/defect history, signed URL lifecycle, RBAC |

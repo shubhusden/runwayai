@@ -10,6 +10,7 @@
 2. In **SQL Editor** (or via Supabase CLI `supabase db push`), execute the migrations in order:
    - `supabase/migrations/0001_initial_schema.sql`
    - `supabase/migrations/0002_rls_and_storage.sql`
+   - `supabase/migrations/0003_phase3_detections.sql` (Phase 3: nullable confidence for demo rows, `unassessed` severity, `is_demo`)
 3. Verify in the Supabase Dashboard:
    - **Tables (`public`):** `profiles`, `airports`, `runways`, `inspections`, `inspection_images`, `defects`, `inspection_comparisons`, `reports`.
    - **Row Level Security:** Enabled on all 8 tables.

@@ -7,10 +7,10 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_supabase_gateway
+from app.api.deps import get_inference_client, get_supabase_gateway
 from app.core.config import Settings, get_settings
 from app.main import create_app
-from support import TEST_JWT_SECRET, InMemorySupabaseGateway
+from support import TEST_JWT_SECRET, FakeInferenceClient, InMemorySupabaseGateway
 
 
 @pytest.fixture()
@@ -62,8 +62,16 @@ def fake_gateway() -> InMemorySupabaseGateway:
 
 
 @pytest.fixture()
-def client(test_settings: Settings, fake_gateway: InMemorySupabaseGateway) -> TestClient:
+def fake_inference() -> FakeInferenceClient:
+    return FakeInferenceClient()
+
+
+@pytest.fixture()
+def client(
+    test_settings: Settings, fake_gateway: InMemorySupabaseGateway, fake_inference: FakeInferenceClient
+) -> TestClient:
     app = create_app()
     app.dependency_overrides[get_settings] = lambda: test_settings
     app.dependency_overrides[get_supabase_gateway] = lambda: fake_gateway
+    app.dependency_overrides[get_inference_client] = lambda: fake_inference
     return TestClient(app)

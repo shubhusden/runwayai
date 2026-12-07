@@ -1,10 +1,10 @@
-# Independent AI/ML Dependencies (Training & Standalone Inference Service)
-# Keep separated from root requirements.txt so Vercel Functions stay under bundle size limits.
+# Independent AI/ML dependencies (training & standalone inference service).
+# Kept separate from the root requirements.txt so Vercel Functions stay small.
+#
+# GPU (RTX 3050 on Windows): install the CUDA build of PyTorch FIRST, e.g.
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu124
+# then: pip install -r ml/requirements.txt
+-r requirements-service.txt
 torch>=2.3.0
 torchvision>=0.18.0
 ultralytics>=8.3.0
-opencv-python-headless>=4.10.0
-pillow>=10.4.0
-PyYAML>=6.0.2
-numpy>=1.26.4
-pytest>=8.3.0

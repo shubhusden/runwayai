@@ -39,6 +39,8 @@ class InMemorySupabaseGateway:
         self.inspections: Dict[str, Dict[str, Any]] = {}
         self.images: Dict[str, Dict[str, Any]] = {}
         self.deleted_objects: List[tuple[str, str]] = []
+        self.defects: Dict[str, Dict[str, Any]] = {}
+        self.uploaded_objects: Dict[tuple[str, str], bytes] = {}
 
     async def get_profile(self, user_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
         return self.profiles.get(user_id)
@@ -98,6 +100,7 @@ class InMemorySupabaseGateway:
             "airports": airport,
             "runways": runway,
             "inspection_images": imgs,
+            "defects": [d for d in self.defects.values() if d["inspection_id"] == row["id"]],
         }
 
     async def list_inspections(
@@ -174,3 +177,68 @@ class InMemorySupabaseGateway:
         self, bucket: str, object_path: str, _user_token: Optional[str] = None
     ) -> None:
         self.deleted_objects.append((bucket, object_path))
+
+    async def update_inspection_image(
+        self, image_id: str, payload: Dict[str, Any], _user_token: str
+    ) -> Optional[Dict[str, Any]]:
+        row = self.images.get(image_id)
+        if row is not None:
+            row.update(payload)
+        return row
+
+    async def replace_image_defects(
+        self, image_id: str, rows: List[Dict[str, Any]], _user_token: str
+    ) -> List[Dict[str, Any]]:
+        for key in [k for k, v in self.defects.items() if v["image_id"] == image_id]:
+            self.defects.pop(key)
+        stored = []
+        for r in rows:
+            # Mirror the 0003 migration CHECK constraint.
+            assert not (r["is_demo"] and r["confidence_score"] is not None)
+            row = {"id": str(uuid4()), "created_at": datetime.now(timezone.utc).isoformat(), **r}
+            self.defects[row["id"]] = row
+            stored.append(row)
+        return stored
+
+    async def upload_storage_object(
+        self, bucket: str, object_path: str, content: bytes, content_type: str, _user_token: Optional[str] = None
+    ) -> None:
+        self.uploaded_objects[(bucket, object_path)] = content
+
+
+class FakeInferenceClient:
+    """Stands in for InferenceClient; returns a canned service response."""
+
+    def __init__(self, mode: str = "demo") -> None:
+        self.mode = mode
+        self.calls: List[str] = []
+        self.error: Optional[Exception] = None
+
+    @property
+    def is_configured(self) -> bool:
+        return True
+
+    async def detect(self, image_url: str, *, return_annotated: bool = True) -> Dict[str, Any]:
+        self.calls.append(image_url)
+        if self.error:
+            raise self.error
+        demo = self.mode == "demo"
+        bbox = {"x1": 10, "y1": 20, "x2": 110, "y2": 220, "x1_norm": 0.005, "y1_norm": 0.0185,
+                "x2_norm": 0.057, "y2_norm": 0.2037}
+        return {
+            "inference_mode": self.mode,
+            "model_version": "demo-heuristic-v1" if demo else "runway-yolo11n-640-20261207-1830",
+            "demo_notice": "DEMO MODE" if demo else None,
+            "image": {"width_px": 1920, "height_px": 1080, "original_format": "jpeg",
+                      "exif_orientation_applied": False, "sha256": "abc"},
+            "detections": [
+                {"category": "surface_crack", "class_name": "demo_elongated_dark_region" if demo else "surface_crack",
+                 "confidence": None if demo else 0.81, "bbox": bbox, "area_px": 20000, "area_ratio": 0.0096,
+                 "is_demo": demo},
+                {"category": "not_a_category", "class_name": "x", "confidence": None, "bbox": bbox,
+                 "area_px": 1, "area_ratio": 0.0, "is_demo": demo},
+            ],
+            "warnings": [],
+            "timing_ms": {"total": 12.0},
+            "annotated_image_jpeg_base64": "/9j/AAAA",
+        }

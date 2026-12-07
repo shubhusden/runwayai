@@ -1,0 +1,57 @@
+"""HTTP client for the independent inference service (ml/inference).
+
+The backend never runs a model itself (Vercel bundle limits). It sends the
+service a short-lived signed URL of the private original image and receives
+detections plus an optional annotated JPEG.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict
+
+import httpx
+
+from app.core.config import Settings
+from app.core.exceptions import UpstreamError
+
+
+class InferenceClient:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.base_url = settings.ai_inference_service_url.rstrip("/")
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.base_url)
+
+    async def detect(self, image_url: str, *, return_annotated: bool = True) -> Dict[str, Any]:
+        if not self.is_configured:
+            raise UpstreamError(
+                "AI inference service is not configured. Set AI_INFERENCE_SERVICE_URL "
+                "(run ml/inference locally or deploy it).",
+                status_code=503,
+            )
+        headers = {}
+        if self.settings.ai_inference_api_key:
+            headers["X-API-Key"] = self.settings.ai_inference_api_key
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.ai_inference_timeout_seconds) as client:
+                resp = await client.post(
+                    f"{self.base_url}/v1/detect",
+                    json={"image_url": image_url, "return_annotated": return_annotated},
+                    headers=headers,
+                )
+        except httpx.TimeoutException as exc:
+            raise UpstreamError("AI inference service timed out", status_code=504) from exc
+        except httpx.HTTPError as exc:
+            raise UpstreamError(f"AI inference service unreachable: {exc.__class__.__name__}", status_code=502) from exc
+
+        if resp.status_code >= 400:
+            detail = resp.text
+            try:
+                detail = resp.json().get("detail") or detail
+            except Exception:
+                pass
+            status = 422 if resp.status_code == 422 else 502
+            raise UpstreamError(f"AI inference failed ({resp.status_code}): {detail}", status_code=status)
+        return resp.json()
