@@ -1,8 +1,9 @@
-# YOLO Training & Evaluation (Phase 3)
+# YOLO Training & Evaluation (Phases 3-4)
 
 Requires a prepared dataset from `ml/datasets/prepare_dataset.py` (Phase 2):
 `ml/datasets/processed/data.yaml` with `train`, `val` and `test` splits.
-Classes, in id order: `surface_crack`, `pothole_deterioration`, `fod`.
+Classes, in id order: `surface_crack`, `pothole_deterioration`, `fod`,
+`standing_water`, `marking_deterioration` (the last two added in Phase 4).
 
 ## Setup on Windows with an RTX 3050 (6 GB)
 
@@ -26,6 +27,29 @@ python ml\training\train.py --model yolo11n.pt --epochs 100 --imgsz 640 --device
 * `--workers 2` is the default because Windows data loaders are slow to spawn.
 * Early stopping after 25 epochs without improvement (`--patience`).
 * Try `yolo11s.pt` once `n` works; `m` is usually too large for 6 GB at 1280.
+* `--preset runway` (default) uses runway-specific augmentation: no vertical
+  flips, small rotation, strong brightness jitter, tight hue (paint and water
+  colour matter). `--preset ultralytics` restores library defaults for an A/B run.
+* `--cos-lr`, `--cache ram`, `--freeze 10` (small datasets) and `--resume`
+  (pass the run's `last.pt` as `--model`) are available.
+* To add the Phase 4 classes to a Phase 3 model, fine-tune it:
+  `--model ml\models\runway_defect_yolo.pt --epochs 60`.
+
+## Tune thresholds and analyse errors (Phase 4)
+
+```powershell
+# per-class thresholds on VAL (keep FOD recall >= 0.8), saved into the .pt.json sidecar
+python ml\evaluation\error_analysis.py --split val --device 0 --tune-thresholds --min-recall fod=0.8
+# then the honest numbers on TEST, at those thresholds, with example images
+python ml\evaluation\error_analysis.py --split test --device 0 --save-examples 25
+```
+
+The report explains every error: false positives are `duplicate`,
+`class_confusion`, `localization` or `background`; false negatives are
+`wrong_class`, `poor_localization` or `missed`; recall is split by object
+size (small / medium / large) and a confusion table shows which class took
+which. Add `--tile-size 640` to evaluate tiled inference for small FOD before
+enabling `YOLO_TILE_SIZE` in the service. Never tune on the test split.
 
 Outputs:
 
