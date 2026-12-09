@@ -71,4 +71,4 @@ clearer labelling rules.
   public data is scarce, so expect to annotate your own photos.
 * Boxes are axis-aligned; long diagonal cracks and markings get loose boxes.
   Segmentation is out of scope for the prototype.
-* Severity is still `unassessed` until Phase 5.
+* Severity was `unassessed` in Phase 4; Phase 5 scores it (see `docs/phase5-severity-assessment.md`).

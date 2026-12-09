@@ -5,8 +5,9 @@ Design rules (PRD v2, docs/architecture.md section 5):
 * ``inference_mode`` is always present. ``demo`` output is never a model
   prediction and carries ``demo_notice``.
 * ``confidence`` is the model's visual certainty. It is ``None`` for demo
-  output and is NEVER a severity. Severity is computed in Phase 5 from explicit
-  criteria and is deliberately absent here.
+  output and is NEVER a severity. Severity is computed by the backend
+  (Phase 5, ``backend/app/services/severity_engine.py``) from explicit criteria
+  and is deliberately absent here.
 * Geometry is in pixels of the (EXIF-corrected) original image plus normalized
   [0, 1] coordinates. No physical units: there is no GSD calibration.
 """

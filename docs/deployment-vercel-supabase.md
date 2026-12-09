@@ -12,9 +12,10 @@
    - `supabase/migrations/0002_rls_and_storage.sql`
    - `supabase/migrations/0003_phase3_detections.sql` (Phase 3: nullable confidence for demo rows, `unassessed` severity, `is_demo`)
    - `supabase/migrations/0004_phase4_defect_review.sql` (Phase 4: `detection_source`, review status/reviewer fields, `analysis_params`)
+   - `supabase/migrations/0005_phase5_severity.sql` (Phase 5: severity score/factors/source/override columns, `severity_criteria` table with admin-only RLS)
 3. Verify in the Supabase Dashboard:
-   - **Tables (`public`):** `profiles`, `airports`, `runways`, `inspections`, `inspection_images`, `defects`, `inspection_comparisons`, `reports`.
-   - **Row Level Security:** Enabled on all 8 tables.
+   - **Tables (`public`):** `profiles`, `airports`, `runways`, `inspections`, `inspection_images`, `defects`, `inspection_comparisons`, `reports`, `severity_criteria` (Phase 5).
+   - **Row Level Security:** Enabled on all 9 tables.
    - **Storage Buckets (Private):** `inspection-originals`, `inspection-annotated`, `inspection-reports`.
 4. Under **Authentication -> URL Configuration**:
    - Set **Site URL** to your Vercel production URL (or `http://localhost:5173` during local dev).
