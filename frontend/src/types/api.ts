@@ -36,6 +36,125 @@ export type DefectCategory =
 
 export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'unassessed'
 
+export type SeverityLevel = Exclude<Severity, 'unassessed'>
+
+export type SeveritySource = 'rules' | 'inspector'
+
+export interface SeverityFactor {
+  key: 'category' | 'size' | 'cluster' | 'zone' | string
+  label: string
+  value?: string | null
+  points: number
+  detail: string
+}
+
+export interface SizeBand {
+  below: number | null
+  points: number
+}
+
+export interface ClusterBand {
+  min_count: number
+  points: number
+}
+
+export interface CategoryRule {
+  base_points: number
+  base_reason: string
+  size_metric: 'area_ratio' | 'extent_ratio'
+  size_bands: SizeBand[]
+  cluster_bands: ClusterBand[]
+}
+
+export interface ZoneRule {
+  label: string
+  keywords: string[]
+  points: number
+}
+
+export interface SeverityCriteria {
+  name: string
+  levels: { medium: number; high: number; critical: number }
+  categories: Record<DefectCategory, CategoryRule>
+  zones: ZoneRule[]
+  notes?: string | null
+}
+
+export interface EffectiveCriteria {
+  airport_id?: string | null
+  source: 'default' | 'airport'
+  version_label: string
+  is_verified: boolean
+  criteria: SeverityCriteria
+  version?: number | null
+  approval_reference?: string | null
+  approved_by?: string | null
+  approved_at?: string | null
+  updated_at?: string | null
+  notice: string
+}
+
+export interface SeverityCounts {
+  critical: number
+  high: number
+  medium: number
+  low: number
+  unassessed: number
+}
+
+export interface CategorySeverity extends SeverityCounts {
+  defect_category: DefectCategory
+}
+
+export interface InspectionSeverity extends SeverityCounts {
+  inspection_id: string
+  inspection_date?: string | null
+  label: string
+}
+
+export interface PriorityDefect {
+  id: string
+  inspection_id: string
+  image_id: string
+  defect_category: DefectCategory
+  severity: Severity
+  severity_score?: number | null
+  severity_source?: SeveritySource | null
+  is_verified_criteria: boolean
+  is_demo: boolean
+  detection_source: DetectionSource
+  review_status: ReviewStatus
+  severity_rationale?: string | null
+  inspection_date?: string | null
+  airport?: string | null
+  runway?: string | null
+  runway_section?: string | null
+}
+
+export interface SeveritySummary {
+  scope: Record<string, string | null>
+  includes_demo: boolean
+  totals: SeverityCounts
+  categories: CategorySeverity[]
+  inspections: InspectionSeverity[]
+  priority: PriorityDefect[]
+  verified: number
+  preliminary: number
+  inspector_overrides: number
+  false_positives_excluded: number
+  criteria_versions: string[]
+  note: string
+}
+
+export interface ReassessResult {
+  inspection_id: string
+  criteria_version: string
+  is_verified_criteria: boolean
+  assessed: number
+  updated: number
+  skipped_overrides: number
+}
+
 export type InferenceMode = 'demo' | 'yolo'
 
 /** Phase 4: where a defect row came from. 'manual' = drawn by an inspector because the model missed it. */
@@ -76,6 +195,15 @@ export interface Defect {
   reviewed_at?: string | null
   review_note?: string | null
   created_at?: string | null
+  /** Phase 5: rule score (0-100) behind the level. Never derived from confidence. */
+  severity_score?: number | null
+  severity_factors?: SeverityFactor[] | null
+  severity_criteria_version?: string | null
+  /** 'rules' = computed, 'inspector' = overridden by a person. Null while unassessed. */
+  severity_source?: SeveritySource | null
+  severity_assessed_at?: string | null
+  severity_override_by?: string | null
+  severity_override_note?: string | null
 }
 
 export interface QualityCounts {

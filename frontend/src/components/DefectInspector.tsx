@@ -1,6 +1,8 @@
 import { Check, Crosshair, Loader2, RotateCcw, Trash2, X } from 'lucide-react'
 
-import type { Defect, ReviewStatus } from '../types/api'
+import type { Defect, ReviewStatus, SeverityLevel } from '../types/api'
+import { SeverityBadge } from './SeverityBadge'
+import { SeverityBreakdown } from './SeverityBreakdown'
 import { CATEGORY_COLORS, REVIEW_LABELS, confidenceText, defectTitle } from './defectStyles'
 
 const REVIEW_BADGE: Record<ReviewStatus, string> = {
@@ -20,6 +22,7 @@ export function DefectInspector({
   busyId,
   onReview,
   onDeleteMissed,
+  onOverrideSeverity,
 }: {
   defects: Defect[]
   numbers: Map<string, number>
@@ -30,6 +33,7 @@ export function DefectInspector({
   busyId: string | null
   onReview: (d: Defect, status: ReviewStatus) => void
   onDeleteMissed: (d: Defect) => void
+  onOverrideSeverity: (d: Defect, level: SeverityLevel | null, note?: string) => void
 }) {
   if (defects.length === 0) {
     return (
@@ -64,12 +68,18 @@ export function DefectInspector({
                 {manual ? 'Missed · added by inspector' : REVIEW_LABELS[d.review_status]}
               </span>
             </div>
+            <div className="mt-1.5">
+              <SeverityBadge
+                severity={d.severity}
+                verified={d.is_verified_criteria}
+                source={d.severity_source}
+                score={d.severity_score}
+                title={d.severity_rationale}
+              />
+            </div>
             <div className="mt-1 space-y-0.5 font-mono text-slate-400">
               <div>
                 {confidenceText(d)} · {((d.measured_dimensions?.area_ratio ?? 0) * 100).toFixed(2)}% of frame
-              </div>
-              <div title={d.severity_rationale ?? undefined}>
-                severity: {d.severity === 'unassessed' ? 'not assessed (Phase 5)' : d.severity}
               </div>
               {b.x2 > 0 && (
                 <div>
@@ -78,6 +88,18 @@ export function DefectInspector({
               )}
               {d.review_note && <div className="font-sans text-slate-300">“{d.review_note}”</div>}
             </div>
+
+            {selected && (
+              <div className="mt-2">
+                <SeverityBreakdown
+                  key={`${d.id}-${d.severity}-${d.severity_source}`}
+                  defect={d}
+                  canOverride={canReview}
+                  busy={busy}
+                  onOverride={(level, note) => onOverrideSeverity(d, level, note)}
+                />
+              </div>
+            )}
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
               <button

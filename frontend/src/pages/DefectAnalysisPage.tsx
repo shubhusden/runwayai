@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Info, Loader2, PenSquare, ScanSearch } from 'lucide-react'
+import { ArrowLeft, Info, Loader2, PenSquare, RefreshCw, ScanSearch, ShieldAlert } from 'lucide-react'
 
 import { CategoryFilter, applyFilter, defaultFilter } from '../components/CategoryFilter'
 import type { DefectFilterState } from '../components/CategoryFilter'
@@ -10,6 +10,7 @@ import { DemoBanner } from '../components/DetectionOverlay'
 import { DefectInspector } from '../components/DefectInspector'
 import { QualityChart } from '../components/QualityChart'
 import { CATEGORY_LABELS, CATEGORY_ORDER } from '../components/defectStyles'
+import { severityFootnote } from '../components/SeverityBadge'
 import { useAuth } from '../hooks/useAuth'
 import { api } from '../services/api'
 import type {
@@ -19,13 +20,23 @@ import type {
   InspectionDetail,
   QualitySummary,
   ReviewStatus,
+  SeverityLevel,
 } from '../types/api'
 
-/** Detector output first (by confidence), then inspector-added missed boxes. */
-function orderDefects(defects: Defect[]): Defect[] {
+const SEVERITY_RANK: Record<Defect['severity'], number> = { critical: 0, high: 1, medium: 2, low: 3, unassessed: 4 }
+
+/**
+ * 'detector': detector output first (by confidence), then inspector-added missed boxes.
+ * 'severity': most severe first (by level, then rule score). Numbering follows the order.
+ */
+function orderDefects(defects: Defect[], by: 'detector' | 'severity'): Defect[] {
   const rank = (d: Defect) => (d.detection_source === 'manual' ? 1 : 0)
   return [...defects].sort(
     (a, b) =>
+      (by === 'severity'
+        ? SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] ||
+          (b.severity_score ?? -1) - (a.severity_score ?? -1)
+        : 0) ||
       rank(a) - rank(b) ||
       (b.confidence_score ?? -1) - (a.confidence_score ?? -1) ||
       (a.created_at ?? '').localeCompare(b.created_at ?? '') ||
@@ -53,6 +64,9 @@ export function DefectAnalysisPage() {
   const [newCategory, setNewCategory] = useState<DefectCategory>('surface_crack')
   const [newNote, setNewNote] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [sortBy, setSortBy] = useState<'detector' | 'severity'>('detector')
+  const [reassessing, setReassessing] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const [quality, setQuality] = useState<QualitySummary | null>(null)
   const [qualityScope, setQualityScope] = useState<'inspection' | 'all'>('inspection')
@@ -85,6 +99,16 @@ export function DefectAnalysisPage() {
     loadInspection()
   }, [loadInspection])
 
+  /** Reload without the spinner: reviews rescore the image's other defects (clusters). */
+  const refreshInspection = useCallback(async () => {
+    if (!inspectionId) return
+    try {
+      setInspection(await api.getInspection(inspectionId))
+    } catch {
+      // keep what is shown
+    }
+  }, [inspectionId])
+
   const loadQuality = useCallback(async () => {
     try {
       setQuality(
@@ -109,7 +133,7 @@ export function DefectAnalysisPage() {
   const imageId = search.get('image') ?? analyzedImages[0]?.id ?? null
   const image = analyzedImages.find((i) => i.id === imageId) ?? analyzedImages[0] ?? null
 
-  const ordered = useMemo(() => orderDefects(image?.defects ?? []), [image])
+  const ordered = useMemo(() => orderDefects(image?.defects ?? [], sortBy), [image, sortBy])
   const numbers = useMemo(() => new Map(ordered.map((d, i) => [d.id, i + 1])), [ordered])
   const visible = useMemo(() => applyFilter(ordered, filter), [ordered, filter])
 
@@ -149,6 +173,7 @@ export function DefectAnalysisPage() {
     try {
       replaceDefect(await api.reviewDefect(inspectionId, d.id, status))
       loadQuality()
+      refreshInspection()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Review failed')
     } finally {
@@ -164,10 +189,43 @@ export function DefectAnalysisPage() {
       replaceDefect(null, d.id)
       if (selectedId === d.id) setSelectedId(null)
       loadQuality()
+      refreshInspection()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed')
     } finally {
       setBusyId(null)
+    }
+  }
+
+  const handleOverride = async (d: Defect, level: SeverityLevel | null, note?: string) => {
+    if (!inspectionId) return
+    setBusyId(d.id)
+    setError(null)
+    try {
+      replaceDefect(await api.overrideSeverity(inspectionId, d.id, level, note))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Severity override failed')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const handleReassess = async () => {
+    if (!inspectionId) return
+    setReassessing(true)
+    setError(null)
+    setNotice(null)
+    try {
+      const r = await api.reassessSeverity(inspectionId)
+      setNotice(
+        `Severity rescored with ${r.criteria_version}${r.is_verified_criteria ? ' (verified)' : ' (preliminary)'}: ` +
+          `${r.assessed} assessed, ${r.updated} changed, ${r.skipped_overrides} inspector override(s) kept.`,
+      )
+      await refreshInspection()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Reassessment failed')
+    } finally {
+      setReassessing(false)
     }
   }
 
@@ -187,6 +245,7 @@ export function DefectAnalysisPage() {
       setNewNote('')
       setDrawMode(false)
       loadQuality()
+      refreshInspection()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the missed defect')
     } finally {
@@ -219,6 +278,23 @@ export function DefectAnalysisPage() {
               </option>
             ))}
           </select>
+          {inspectionId && canReview && (
+            <button
+              type="button"
+              onClick={handleReassess}
+              disabled={reassessing}
+              title="Rescore every defect with the severity criteria now in force (inspector overrides are kept)"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${reassessing ? 'animate-spin' : ''}`} /> Reassess severity
+            </button>
+          )}
+          <Link
+            to="/severity"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300 hover:bg-slate-800"
+          >
+            <ShieldAlert className="h-3.5 w-3.5" /> Severity dashboard
+          </Link>
           {inspectionId && (
             <Link
               to={`/inspections/${inspectionId}`}
@@ -229,6 +305,10 @@ export function DefectAnalysisPage() {
           )}
         </div>
       </div>
+
+      {notice && (
+        <div className="rounded-xl border border-sky-500/40 bg-sky-500/10 p-3 text-xs text-sky-200">{notice}</div>
+      )}
 
       {error && (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-xs text-red-200">{error}</div>
@@ -399,7 +479,21 @@ export function DefectAnalysisPage() {
             </div>
 
             <div className="space-y-2 xl:col-span-4">
-              <h2 className="text-sm font-semibold text-slate-100">Detected Defects Inspector</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-slate-100">Detected Defects Inspector</h2>
+                <select
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'detector' | 'severity')}
+                  className="rounded border border-slate-700 bg-[#070D19] px-1.5 py-1 text-[11px] text-slate-200"
+                  aria-label="Sort defects"
+                >
+                  <option value="detector">Sort: detector order</option>
+                  <option value="severity">Sort: most severe first</option>
+                </select>
+              </div>
+              <p className="text-[10px] text-slate-500">
+                Select a defect to see why it got its severity. {severityFootnote(false)}
+              </p>
               <DefectInspector
                 defects={visible}
                 numbers={numbers}
@@ -413,6 +507,7 @@ export function DefectAnalysisPage() {
                 busyId={busyId}
                 onReview={handleReview}
                 onDeleteMissed={handleDeleteMissed}
+                onOverrideSeverity={handleOverride}
               />
             </div>
           </div>
