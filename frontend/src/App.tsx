@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { AppShell } from './layouts/AppShell'
 import { AuthPage } from './pages/AuthPage'
+import { DefectAnalysisPage } from './pages/DefectAnalysisPage'
 import { InspectionDetailPage } from './pages/InspectionDetailPage'
 import { InspectionHistoryPage } from './pages/InspectionHistoryPage'
 import { MilestonePlaceholderPage } from './pages/MilestonePlaceholderPage'
@@ -49,21 +50,8 @@ export function App() {
             <Route path="/inspections/new" element={<NewInspectionPage />} />
             <Route path="/inspections" element={<InspectionHistoryPage />} />
             <Route path="/inspections/:inspectionId" element={<InspectionDetailPage />} />
-            <Route
-              path="/analysis"
-              element={
-                <MilestonePlaceholderPage
-                  title="Visual Defect Analysis"
-                  phase="Phases 3–5"
-                  description="Interactive original vs. AI-annotated runway viewer with zoom, bounding-box inspection, category filtering, and preliminary rule-based severity assessment."
-                  deliverables={[
-                    'OpenCV image preprocessing & independent Ultralytics YOLO inference API',
-                    'Zoomable defect bounding-box viewer with confidence vs. preliminary severity separation',
-                    'Explicit Demo Mode indicator when trained weights are not configured',
-                  ]}
-                />
-              }
-            />
+            <Route path="/analysis" element={<DefectAnalysisPage />} />
+            <Route path="/analysis/:inspectionId" element={<DefectAnalysisPage />} />
             <Route path="/monitoring" element={<RunwayMonitoringPage />} />
             <Route
               path="/comparisons"

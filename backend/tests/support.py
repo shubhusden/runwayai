@@ -189,16 +189,60 @@ class InMemorySupabaseGateway:
     async def replace_image_defects(
         self, image_id: str, rows: List[Dict[str, Any]], _user_token: str
     ) -> List[Dict[str, Any]]:
-        for key in [k for k, v in self.defects.items() if v["image_id"] == image_id]:
+        for key in [k for k, v in self.defects.items()
+                    if v["image_id"] == image_id and v.get("detection_source") != "manual"]:
             self.defects.pop(key)
-        stored = []
-        for r in rows:
-            # Mirror the 0003 migration CHECK constraint.
-            assert not (r["is_demo"] and r["confidence_score"] is not None)
-            row = {"id": str(uuid4()), "created_at": datetime.now(timezone.utc).isoformat(), **r}
-            self.defects[row["id"]] = row
-            stored.append(row)
-        return stored
+        return [self._insert(r) for r in rows]
+
+    @staticmethod
+    def _check_constraints(r: Dict[str, Any]) -> None:
+        # Mirror the 0003 + 0004 migration CHECK constraints.
+        src = r.get("detection_source", "model")
+        assert not (r["is_demo"] and r["confidence_score"] is not None)
+        assert src in {"model", "demo", "manual"}
+        assert r["is_demo"] == (src == "demo")
+        assert src != "manual" or (r["confidence_score"] is None and r.get("model_version") is None)
+        assert r.get("review_status", "pending") in {"pending", "confirmed", "false_positive"}
+        assert src != "manual" or r.get("review_status") == "confirmed"
+
+    def _insert(self, r: Dict[str, Any]) -> Dict[str, Any]:
+        self._check_constraints(r)
+        row = {"id": str(uuid4()), "created_at": datetime.now(timezone.utc).isoformat(),
+               "review_status": "pending", "reviewed_by": None, "reviewed_at": None, "review_note": None, **r}
+        self.defects[row["id"]] = row
+        return row
+
+    async def get_defect(self, defect_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
+        return self.defects.get(defect_id)
+
+    async def update_defect(self, defect_id: str, payload: Dict[str, Any], _user_token: str):
+        row = self.defects.get(defect_id)
+        if row is None:
+            return None
+        candidate = {**row, **payload}
+        self._check_constraints(candidate)
+        row.update(payload)
+        return row
+
+    async def insert_defect(self, row: Dict[str, Any], _user_token: str) -> Dict[str, Any]:
+        return self._insert(row)
+
+    async def delete_defect(self, defect_id: str, _user_token: str) -> None:
+        self.defects.pop(defect_id, None)
+
+    async def list_defects_for_quality(
+        self, _user_token: str, *, inspection_id: Optional[str] = None, include_demo: bool = False,
+        limit: int = 10000,
+    ) -> List[Dict[str, Any]]:
+        rows = []
+        for d in self.defects.values():
+            if inspection_id and d["inspection_id"] != inspection_id:
+                continue
+            if not include_demo and d.get("detection_source") == "demo":
+                continue
+            img = self.images.get(d["image_id"]) or {}
+            rows.append({**d, "inspection_images": {"model_version": img.get("model_version")}})
+        return rows[:limit]
 
     async def upload_storage_object(
         self, bucket: str, object_path: str, content: bytes, content_type: str, _user_token: Optional[str] = None
@@ -240,5 +284,6 @@ class FakeInferenceClient:
             ],
             "warnings": [],
             "timing_ms": {"total": 12.0},
+            "detector_params": {"inference_mode": self.mode, "tile_size": 0},
             "annotated_image_jpeg_base64": "/9j/AAAA",
         }

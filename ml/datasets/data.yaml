@@ -1,11 +1,16 @@
-# RunwayAI Ultralytics YOLO Dataset Configuration (Initial 3-Class Model)
+# RunwayAI Ultralytics YOLO dataset template (Phase 4: 5 classes).
+# prepare_dataset.py writes the real processed/data.yaml with an absolute path.
+# Class order comes from ml/runway_cv/taxonomy.py TRAINING_CLASSES; ids 0-2 are
+# unchanged from Phase 3, so Phase 3 weights still map correctly.
 path: ./processed
 train: images/train
 val: images/val
 test: images/test
 
-nc: 3
+nc: 5
 names:
   0: surface_crack
   1: pothole_deterioration
   2: fod
+  3: standing_water
+  4: marking_deterioration

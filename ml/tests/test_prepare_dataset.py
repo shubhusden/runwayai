@@ -82,3 +82,37 @@ def test_collect_split_and_write_manifest(tmp_path: Path) -> None:
     assert manifest["total_images"] == 10
     assert manifest["total_annotations"] == 10
     assert (out_dir / "data.yaml").exists()
+
+
+def test_same_named_images_from_sources_do_not_overwrite(tmp_path: Path) -> None:
+    """Phase 4 fix: per-source layout, unique output names, shared-stem clash reported."""
+    raw_dir = tmp_path / "raw"
+    _create_synthetic_sample(raw_dir, "img_001", ["0 0.5 0.5 0.2 0.2"])           # flat layout
+    _create_synthetic_sample(raw_dir / "rdd2022", "img_001", ["1 0.5 0.5 0.2 0.2"])
+    _create_synthetic_sample(raw_dir / "fod a", "img_001", ["2 0.5 0.5 0.1 0.1"])
+    _create_synthetic_sample(raw_dir / "water", "img_001", ["3 0.5 0.5 0.3 0.3"])
+    # same stem, other extension, in the same source: ambiguous label -> skipped
+    Image.new("RGB", (64, 64)).save(raw_dir / "water" / "images" / "img_001.png")
+
+    samples, issues = collect_and_validate(raw_dir)
+    assert sorted(s.dest_stem for s in samples) == ["fod_a__img_001", "img_001", "rdd2022__img_001",
+                                                     "water__img_001"]
+    assert any("shares label" in i.reason for i in issues)
+
+    out_dir = tmp_path / "processed"
+    manifest = json.loads(write_processed_dataset({"train": samples, "val": [], "test": []}, out_dir,
+                                                  issues, seed=1).read_text())
+    images = sorted(p.name for p in (out_dir / "images" / "train").iterdir())
+    assert len(images) == 4
+    assert manifest["overall_class_counts"] == {"surface_crack": 1, "pothole_deterioration": 1, "fod": 1,
+                                                "standing_water": 1}
+    assert manifest["classes_without_annotations"] == ["marking_deterioration"]
+    assert manifest["sources"]["rdd2022"]["images"] == 1
+    assert "4: marking_deterioration" in (out_dir / "data.yaml").read_text()
+
+
+def test_phase4_class_ids_are_accepted(tmp_path: Path) -> None:
+    label = tmp_path / "x.txt"
+    label.write_text("3 0.5 0.5 0.2 0.2\n4 0.5 0.5 0.2 0.2\n5 0.5 0.5 0.2 0.2\n", encoding="utf-8")
+    boxes, warnings = parse_yolo_label_file(label)
+    assert [b[0] for b in boxes] == [3, 4] and len(warnings) == 1

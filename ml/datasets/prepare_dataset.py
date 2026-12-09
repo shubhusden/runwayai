@@ -2,6 +2,17 @@
 
 Usage:
     python ml/datasets/prepare_dataset.py --raw-dir ml/datasets/raw --out-dir ml/datasets/processed
+
+Raw layouts (both may be used at once):
+
+* flat:        raw/images/*.jpg + raw/labels/*.txt
+* per source:  raw/<source>/images/*.jpg + raw/<source>/labels/*.txt
+  (for example raw/rdd2022/..., raw/fod_a/..., raw/field_2026/...)
+
+Output file names are made unique: per-source samples are prefixed with the
+source name, and any remaining clash gets a short hash of the original path.
+Images that share a stem inside one source (``a.jpg`` and ``a.png``) would share
+the label ``a.txt``; only the first is kept and the rest are reported.
 """
 
 from __future__ import annotations
@@ -10,7 +21,9 @@ import argparse
 import hashlib
 import json
 import random
+import re
 import shutil
+import sys
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,11 +34,12 @@ from PIL import Image, UnidentifiedImageError
 
 SUPPORTED_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
-CANONICAL_CLASSES: Dict[int, str] = {
-    0: "surface_crack",
-    1: "pothole_deterioration",
-    2: "fod",
-}
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # ml/ on path when run as a script
+
+from runway_cv.taxonomy import TRAINING_CLASSES  # noqa: E402
+
+# Class ids follow the shared taxonomy (Phase 4: 5 classes, Phase 3 ids unchanged).
+CANONICAL_CLASSES: Dict[int, str] = dict(enumerate(TRAINING_CLASSES))
 
 
 @dataclass
@@ -41,6 +55,42 @@ class ValidatedSample:
     width: int
     height: int
     boxes: List[Tuple[int, float, float, float, float]] = field(default_factory=list)
+    source: str = ""
+    dest_stem: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.dest_stem:
+            self.dest_stem = self.image_path.stem
+
+
+def _safe_name(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9_.-]+", "_", text).strip("_") or "source"
+
+
+def discover_sources(raw_dir: Path) -> List[Tuple[str, Path]]:
+    """Return (source_name, folder) pairs; '' is the flat raw/images layout."""
+    sources: List[Tuple[str, Path]] = []
+    if (raw_dir / "images").is_dir():
+        sources.append(("", raw_dir))
+    for sub in sorted(p for p in raw_dir.iterdir() if p.is_dir()) if raw_dir.is_dir() else []:
+        if sub.name in {"images", "labels"}:
+            continue
+        if (sub / "images").is_dir():
+            sources.append((_safe_name(sub.name), sub))
+    return sources
+
+
+def assign_unique_stems(samples: List["ValidatedSample"]) -> None:
+    """Give every sample an output stem that no other sample uses."""
+    used: set[str] = set()
+    for s in samples:
+        base = f"{s.source}__{s.image_path.stem}" if s.source else s.image_path.stem
+        stem = base
+        if stem.lower() in used:
+            digest = hashlib.sha1(str(s.image_path).encode("utf-8")).hexdigest()[:8]
+            stem = f"{base}_{digest}"
+        used.add(stem.lower())
+        s.dest_stem = stem
 
 
 def validate_image_file(image_path: Path) -> Tuple[int, int]:
@@ -110,25 +160,30 @@ def parse_yolo_label_file(
     return boxes, warnings
 
 
-def collect_and_validate(
-    raw_dir: Path,
-    class_map: Optional[Dict[str, int]] = None,
-    allow_empty_labels: bool = True,
-) -> Tuple[List[ValidatedSample], List[ValidationIssue]]:
-    """Scan raw_dir/images and raw_dir/labels and return valid samples + issues."""
-    images_dir = raw_dir / "images"
-    labels_dir = raw_dir / "labels"
-    if not images_dir.exists():
-        raise FileNotFoundError(f"Raw images directory not found: {images_dir}")
-
-    samples: List[ValidatedSample] = []
-    issues: List[ValidationIssue] = []
-
+def _collect_source(
+    source: str,
+    folder: Path,
+    class_map: Optional[Dict[str, int]],
+    allow_empty_labels: bool,
+    samples: List[ValidatedSample],
+    issues: List[ValidationIssue],
+) -> None:
+    images_dir = folder / "images"
+    labels_dir = folder / "labels"
     image_files = sorted(
         p for p in images_dir.iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED_EXTENSIONS
     )
-
+    seen_stems: Dict[str, Path] = {}
     for img_path in image_files:
+        key = img_path.stem.lower()
+        if key in seen_stems:
+            issues.append(ValidationIssue(
+                str(img_path),
+                f"Skipped: shares label {img_path.stem}.txt with {seen_stems[key].name} (rename one of them)",
+            ))
+            continue
+        seen_stems[key] = img_path
+
         label_path = labels_dir / f"{img_path.stem}.txt"
         if not label_path.exists():
             issues.append(ValidationIssue(str(img_path), "Missing matching YOLO label file"))
@@ -155,9 +210,28 @@ def collect_and_validate(
                 width=width,
                 height=height,
                 boxes=boxes,
+                source=source,
             )
         )
 
+
+def collect_and_validate(
+    raw_dir: Path,
+    class_map: Optional[Dict[str, int]] = None,
+    allow_empty_labels: bool = True,
+) -> Tuple[List[ValidatedSample], List[ValidationIssue]]:
+    """Scan raw_dir (flat and per-source layouts) and return valid samples + issues."""
+    sources = discover_sources(raw_dir)
+    if not sources:
+        raise FileNotFoundError(
+            f"No images found: expected {raw_dir / 'images'} or {raw_dir}/<source>/images"
+        )
+
+    samples: List[ValidatedSample] = []
+    issues: List[ValidationIssue] = []
+    for source, folder in sources:
+        _collect_source(source, folder, class_map, allow_empty_labels, samples, issues)
+    assign_unique_stems(samples)
     return samples, issues
 
 
@@ -202,6 +276,7 @@ def write_processed_dataset(
 
     split_summary: Dict[str, dict] = {}
     overall_class_counts: Counter[str] = Counter()
+    source_counts: Dict[str, Counter[str]] = {}
 
     for split_name, items in splits.items():
         img_out_dir = out_dir / "images" / split_name
@@ -213,9 +288,17 @@ def write_processed_dataset(
         background_images = 0
 
         for sample in items:
-            dest_img = img_out_dir / sample.image_path.name
-            dest_lbl = lbl_out_dir / f"{sample.image_path.stem}.txt"
+            # Unique stem (see assign_unique_stems): same-named files from
+            # different sources can no longer overwrite each other.
+            dest_img = img_out_dir / f"{sample.dest_stem}{sample.image_path.suffix.lower()}"
+            dest_lbl = lbl_out_dir / f"{sample.dest_stem}.txt"
+            if dest_img.exists() or dest_lbl.exists():
+                raise FileExistsError(
+                    f"{dest_img.name} already exists in {out_dir}; use an empty --out-dir"
+                )
             shutil.copy2(sample.image_path, dest_img)
+            src_counts = source_counts.setdefault(sample.source or "(flat)", Counter())
+            src_counts["images"] += 1
 
             lines = [
                 f"{cls_id} {cx:.6f} {cy:.6f} {w:.6f} {h:.6f}"
@@ -229,6 +312,7 @@ def write_processed_dataset(
                 cls_name = CANONICAL_CLASSES[cls_id]
                 class_counts[cls_name] += 1
                 overall_class_counts[cls_name] += 1
+                src_counts[cls_name] += 1
 
         split_summary[split_name] = {
             "images": len(items),
@@ -255,6 +339,8 @@ def write_processed_dataset(
         "total_images": sum(len(v) for v in splits.values()),
         "total_annotations": sum(overall_class_counts.values()),
         "overall_class_counts": dict(overall_class_counts),
+        "classes_without_annotations": [n for n in CANONICAL_CLASSES.values() if not overall_class_counts[n]],
+        "sources": {k: dict(v) for k, v in sorted(source_counts.items())},
         "splits": split_summary,
         "validation_issue_count": len(issues),
         "validation_issues": [{"file": i.file_path, "reason": i.reason} for i in issues[:100]],
@@ -299,8 +385,14 @@ def main() -> None:
         test_ratio=args.test_ratio,
         seed=args.seed,
     )
+    if args.out_dir.exists() and any((args.out_dir / "images").glob("*/*")):
+        raise SystemExit(f"{args.out_dir} already holds a prepared dataset; delete it or pick a new --out-dir")
     manifest_path = write_processed_dataset(splits, args.out_dir, issues, seed=args.seed)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     print(f"Prepared {len(samples)} samples -> {manifest_path} (issues: {len(issues)})")
+    if manifest["classes_without_annotations"]:
+        print("WARNING: no annotations for " + ", ".join(manifest["classes_without_annotations"])
+              + ". The model cannot learn these classes until labelled images are added.")
 
 
 if __name__ == "__main__":

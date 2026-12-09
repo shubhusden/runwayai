@@ -6,9 +6,9 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import get_analysis_service, get_current_user, get_inspection_service
+from app.api.deps import get_analysis_service, get_current_user, get_inspection_service, get_review_service
 from app.core.security import AuthenticatedUser
-from app.schemas.detection import ImageAnalysisOut
+from app.schemas.detection import DefectOut, DefectReviewIn, ImageAnalysisOut, ManualDefectIn
 from app.schemas.inspection import (
     InspectionCreate,
     InspectionDetailOut,
@@ -19,6 +19,7 @@ from app.schemas.inspection import (
 )
 from app.services.analysis_service import AnalysisService
 from app.services.inspection_service import InspectionService
+from app.services.review_service import ReviewService
 
 router = APIRouter(prefix="/inspections", tags=["inspections"])
 
@@ -115,3 +116,45 @@ async def analyze_inspection_image(
 ) -> ImageAnalysisOut:
     """Run AI defect detection on one image (one image per call fits Vercel's time limit)."""
     return await service.analyze_image(inspection_id, image_id, user)
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: human review of detections (field false-positive / false-negative)
+# ---------------------------------------------------------------------------
+@router.patch("/{inspection_id}/defects/{defect_id}/review", response_model=DefectOut)
+async def review_defect(
+    inspection_id: str,
+    defect_id: str,
+    payload: DefectReviewIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: ReviewService = Depends(get_review_service),
+) -> DefectOut:
+    """Confirm a detection (true positive), mark it a false positive, or reset it to pending."""
+    return await service.review_defect(inspection_id, defect_id, payload, user)
+
+
+@router.post(
+    "/{inspection_id}/images/{image_id}/defects",
+    response_model=DefectOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def add_missed_defect(
+    inspection_id: str,
+    image_id: str,
+    payload: ManualDefectIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: ReviewService = Depends(get_review_service),
+) -> DefectOut:
+    """Record a defect the detector missed (a false negative) as a manual box."""
+    return await service.add_missed_defect(inspection_id, image_id, payload, user)
+
+
+@router.delete("/{inspection_id}/defects/{defect_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_missed_defect(
+    inspection_id: str,
+    defect_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: ReviewService = Depends(get_review_service),
+) -> None:
+    """Delete a manual missed-defect box (detector output is reviewed, not deleted)."""
+    await service.delete_missed_defect(inspection_id, defect_id, user)

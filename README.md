@@ -10,7 +10,7 @@ RunwayAI is a cloud-native, AI-powered airport runway inspection platform built 
 
 - **Authentication & RBAC (Supabase Auth):** Registration, login, logout, password recovery, user profiles, protected routes, and role-based permissions (`inspector`, `admin`, `researcher`, `viewer`).
 - **Inspection Management & Direct Storage Uploads:** Airport/runway metadata management and direct browser-to-Supabase private bucket uploads with signed URLs.
-- **Modular Computer Vision Pipeline (`ml/`):** OpenCV preprocessing and Ultralytics YOLO + PyTorch defect detection for **Surface Cracks**, **Potholes & Surface Deterioration**, and **Foreign Object Debris (FOD)** (with planned support for **Standing Water** and **Runway Marking Deterioration**), plus an explicitly labeled demonstration mode when trained weights are absent.
+- **Modular Computer Vision Pipeline (`ml/`):** OpenCV preprocessing and Ultralytics YOLO + PyTorch defect detection for **Surface Cracks**, **Potholes & Surface Deterioration**, and **Foreign Object Debris (FOD)** plus **Standing Water** and **Runway Marking Deterioration** (Phase 4), plus an explicitly labeled demonstration mode when trained weights are absent.
 - **Preliminary Severity Assessment:** Rule-based severity (`Critical`, `High`, `Medium`, `Low`) strictly decoupled from model detection confidence.
 - **Historical Inspection Comparison:** Cross-date comparison for the same runway section with OpenCV image alignment validation and explicit uncertainty reporting.
 - **Automated PDF Reports:** Aviation-styled inspection reports generated with Python ReportLab and stored in private Supabase Storage.

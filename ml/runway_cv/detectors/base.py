@@ -26,6 +26,10 @@ class BaseDefectDetector(ABC):
     def describe(self) -> dict:
         return {"inference_mode": self.mode, "model_version": self.model_version}
 
+    def analysis_params(self) -> dict:
+        """Settings that shape the output (stored with each analysis)."""
+        return self.describe()
+
     @staticmethod
     def make_detection(
         image: PreprocessedImage,

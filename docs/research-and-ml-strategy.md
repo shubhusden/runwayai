@@ -17,7 +17,7 @@ RunwayAI addresses this as an **academic engineering prototype and decision-supp
 | `pothole_deterioration` | Potholes & Surface Deterioration | Localized depressions, aggregate loss, spalled asphalt/concrete | Tire/landing-gear impact, secondary FOD generation |
 | `fod` | Foreign Object Debris (FOD) | Loose metallic hardware, rubber fragments, stones, plastic debris | Engine ingestion, tire cuts, airframe strikes |
 
-### Planned Expansion Categories (Phase 4+)
+### Expansion Categories (added in Phase 4, YOLO ids 3 and 4)
 | Key | Display Name | Notes |
 |---|---|---|
 | `standing_water` | Standing Water | Specular ponding / drainage failure risking hydroplaning |

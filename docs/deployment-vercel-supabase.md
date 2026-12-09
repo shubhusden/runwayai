@@ -11,6 +11,7 @@
    - `supabase/migrations/0001_initial_schema.sql`
    - `supabase/migrations/0002_rls_and_storage.sql`
    - `supabase/migrations/0003_phase3_detections.sql` (Phase 3: nullable confidence for demo rows, `unassessed` severity, `is_demo`)
+   - `supabase/migrations/0004_phase4_defect_review.sql` (Phase 4: `detection_source`, review status/reviewer fields, `analysis_params`)
 3. Verify in the Supabase Dashboard:
    - **Tables (`public`):** `profiles`, `airports`, `runways`, `inspections`, `inspection_images`, `defects`, `inspection_comparisons`, `reports`.
    - **Row Level Security:** Enabled on all 8 tables.

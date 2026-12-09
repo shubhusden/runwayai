@@ -87,6 +87,12 @@ redirects, and stops at `MAX_UPLOAD_SIZE_MB` (default 25).
 | `YOLO_IOU_THRESHOLD` | `0.5` | NMS IoU |
 | `YOLO_IMAGE_SIZE` | `640` | inference size; match training `--imgsz` |
 | `YOLO_DEVICE` | `cpu` | `0` for the first CUDA GPU |
+| `YOLO_CLASS_THRESHOLDS` | (none) | per-category thresholds, e.g. `fod=0.25,standing_water=0.45`; overrides `tuned_thresholds` in the sidecar |
+| `YOLO_TILE_SIZE` | `0` | tiled inference for small FOD on large photos (e.g. `640`); `0` = off |
+| `YOLO_TILE_OVERLAP` | `0.2` | tile overlap fraction |
+| `YOLO_AUGMENT` | `false` | test-time augmentation (slower, sometimes more recall) |
+| `YOLO_MIN_BOX_AREA_RATIO` | `0` | drop boxes smaller than this fraction of the image |
+| `YOLO_MAX_DETECTIONS` | `100` | cap per image |
 | `INFERENCE_ALLOWED_IMAGE_HOSTS` | `*.supabase.co` | comma-separated host patterns |
 | `INFERENCE_ALLOW_HTTP_URLS` | `false` | allow `http://` (local Supabase) |
 | `INFERENCE_MAX_SIDE_PX` | `4096` | downscale larger images before inference |
@@ -108,3 +114,12 @@ and listed by `/v1/model`. Any other model can be added by subclassing
 Any Python host that keeps a process warm works (the migration plan suggests
 Modal; a GPU is optional). Vercel Functions cannot host it because PyTorch and
 Ultralytics exceed the bundle limit. Deployment is Phase 10.
+
+## Phase 4: accuracy settings travel with every result
+
+Each `/v1/detect` response carries `detector_params` (thresholds and where
+they came from, tiling, TTA, size filter). The backend stores them on the image
+(`inspection_images.analysis_params`), so any stored result can be reproduced.
+Thresholds tuned by `ml/evaluation/error_analysis.py --tune-thresholds` live in
+the weights sidecar and load on service start; `YOLO_CLASS_THRESHOLDS`
+overrides them.
