@@ -14,7 +14,13 @@ from app.core.exceptions import UpstreamError
 DEFECT_COLUMNS = (
     "id,inspection_id,image_id,defect_category,class_name,confidence_score,bounding_box,severity,"
     "measured_dimensions,is_verified_criteria,severity_rationale,is_demo,model_version,"
-    "detection_source,review_status,reviewed_by,reviewed_at,review_note,created_at"
+    "detection_source,review_status,reviewed_by,reviewed_at,review_note,created_at,"
+    "severity_score,severity_factors,severity_criteria_version,severity_source,severity_assessed_at,"
+    "severity_override_by,severity_override_note"
+)
+
+SEVERITY_CRITERIA_COLUMNS = (
+    "id,airport_id,criteria,version,approval_reference,approved_by,approved_at,created_by,created_at,updated_at"
 )
 
 
@@ -373,6 +379,78 @@ class SupabaseGateway:
         if not include_demo:
             params["detection_source"] = "neq.demo"
         return await self._request("GET", "/rest/v1/defects", headers=self._rest_headers(user_token), params=params)
+
+    async def list_defects_for_severity(
+        self,
+        user_token: str,
+        *,
+        inspection_id: Optional[str] = None,
+        airport_id: Optional[str] = None,
+        runway_id: Optional[str] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
+        include_demo: bool = False,
+        limit: int = 10000,
+    ) -> List[Dict[str, Any]]:
+        """Defect rows with their inspection context for the severity dashboard (RLS decides visibility)."""
+        params: List[tuple[str, str]] = [
+            (
+                "select",
+                "id,inspection_id,image_id,defect_category,severity,severity_score,severity_source,"
+                "severity_criteria_version,severity_rationale,is_verified_criteria,is_demo,detection_source,"
+                "review_status,inspections!inner(inspection_date,runway_section,airport_id,runway_id,"
+                "airports(airport_name,airport_code),runways(runway_identifier))",
+            ),
+            ("limit", str(limit)),
+        ]
+        if inspection_id:
+            params.append(("inspection_id", f"eq.{inspection_id}"))
+        if airport_id:
+            params.append(("inspections.airport_id", f"eq.{airport_id}"))
+        if runway_id:
+            params.append(("inspections.runway_id", f"eq.{runway_id}"))
+        if date_from:
+            params.append(("inspections.inspection_date", f"gte.{date_from}"))
+        if date_to:
+            params.append(("inspections.inspection_date", f"lte.{date_to}"))
+        if not include_demo:
+            params.append(("detection_source", "neq.demo"))
+        url = f"{self.base_url}/rest/v1/defects"
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(url, headers=self._rest_headers(user_token), params=params)
+        if resp.status_code >= 400:
+            raise UpstreamError(f"Supabase error ({resp.status_code}): {resp.text}", status_code=resp.status_code)
+        return resp.json()
+
+    # ------------------------------------------------------------------
+    # Severity criteria (Phase 5, admin managed per airport)
+    # ------------------------------------------------------------------
+    async def get_severity_criteria(self, airport_id: str, user_token: str) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "GET",
+            "/rest/v1/severity_criteria",
+            headers=self._rest_headers(user_token),
+            params={"airport_id": f"eq.{airport_id}", "select": SEVERITY_CRITERIA_COLUMNS},
+        )
+        return rows[0] if rows else None
+
+    async def upsert_severity_criteria(self, row: Dict[str, Any], user_token: str) -> Dict[str, Any]:
+        rows = await self._request(
+            "POST",
+            "/rest/v1/severity_criteria",
+            headers=self._rest_headers(user_token, prefer="return=representation,resolution=merge-duplicates"),
+            params={"on_conflict": "airport_id", "select": SEVERITY_CRITERIA_COLUMNS},
+            json_body=row,
+        )
+        return rows[0]
+
+    async def delete_severity_criteria(self, airport_id: str, user_token: str) -> None:
+        await self._request(
+            "DELETE",
+            "/rest/v1/severity_criteria",
+            headers=self._rest_headers(user_token),
+            params={"airport_id": f"eq.{airport_id}"},
+        )
 
     async def delete_inspection_image(self, image_id: str, user_token: str) -> None:
         await self._request(
