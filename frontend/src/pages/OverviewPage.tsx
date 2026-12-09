@@ -14,7 +14,7 @@ import { ArrowRight, Camera, ClipboardCheck, Plane, PlusCircle, ShieldAlert } fr
 import { StatusBadge } from '../components/StatusBadge'
 import { useAuth } from '../hooks/useAuth'
 import { api } from '../services/api'
-import type { Airport, Inspection } from '../types/api'
+import type { Airport, Inspection, SeveritySummary } from '../types/api'
 
 export function OverviewPage() {
   const { profile } = useAuth()
@@ -22,6 +22,12 @@ export function OverviewPage() {
   const [airports, setAirports] = useState<Airport[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [severity, setSeverity] = useState<SeveritySummary | null>(null)
+
+  useEffect(() => {
+    // Optional tile: the dashboard still works before migration 0005 is applied.
+    api.getSeveritySummary().then(setSeverity).catch(() => setSeverity(null))
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -135,9 +141,14 @@ export function OverviewPage() {
             <span>AI Defect Findings</span>
             <ShieldAlert className="h-4 w-4 text-amber-400" />
           </div>
-          <p className="mt-3 font-mono text-2xl font-semibold text-slate-100">Phase 3+</p>
+          <p className="mt-3 font-mono text-2xl font-semibold text-slate-100">
+            {severity ? `${severity.totals.critical} / ${severity.totals.high}` : '—'}
+          </p>
           <p className="mt-1 text-xs text-slate-500">
-            YOLO inference & severity launch in Phases 3–5
+            Critical / High preliminary severity (false positives and demo excluded).{' '}
+            <Link to="/severity" className="text-sky-400 hover:underline">
+              Severity dashboard
+            </Link>
           </p>
         </div>
       </div>

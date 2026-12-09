@@ -1,4 +1,4 @@
-"""Phase 3: analyze endpoint stores detections honestly (demo labelled, no severity)."""
+"""Phase 3: analyze endpoint stores detections honestly (demo labelled; severity from rules, Phase 5)."""
 
 from __future__ import annotations
 
@@ -34,7 +34,10 @@ def test_demo_analysis_is_stored_as_demo(client, fake_gateway: InMemorySupabaseG
     assert body["defect_count"] == 1  # unknown category dropped
     d = body["defects"][0]
     assert d["is_demo"] is True and d["confidence_score"] is None
-    assert d["severity"] == "unassessed" and d["is_verified_criteria"] is False
+    # Phase 5: rules score it (crack 15 + extent 18.5% +10 + touchdown zone +10 = 35 -> medium),
+    # unverified because no airport criteria were approved.
+    assert d["severity"] == "medium" and d["severity_score"] == 35 and d["severity_source"] == "rules"
+    assert d["is_verified_criteria"] is False
     assert d["measured_dimensions"]["units"] == "pixels"
     assert fake_inference.calls[0].startswith("https://example.supabase.co/storage/v1/object/sign/inspection-originals/")
     assert ("inspection-annotated", f"user-1/{insp_id}/{img_id}_annotated.jpg") in fake_gateway.uploaded_objects
@@ -59,7 +62,7 @@ def test_yolo_result_keeps_confidence(client, fake_inference):
     insp_id, img_id, headers = _setup(client)
     d = client.post(f"/api/v1/inspections/{insp_id}/images/{img_id}/analyze", headers=headers).json()["defects"][0]
     assert d["is_demo"] is False and d["confidence_score"] == pytest.approx(0.81)
-    assert d["severity"] == "unassessed"
+    assert d["severity"] == "medium"  # same box as demo: confidence does not change severity
 
 
 def test_backend_in_yolo_mode_refuses_demo_output(client, test_settings: Settings, fake_gateway):

@@ -9,7 +9,8 @@ Honesty rules enforced here:
   configured wish; if the backend requires ``yolo`` and the service answers in
   demo mode, the analysis is rejected instead of stored;
 * demo rows get ``is_demo = true`` and ``confidence_score = null``;
-* severity is stored as ``unassessed`` (Phase 5), never derived from confidence.
+* severity comes from the Phase 5 rules (category, relative size, clustering,
+  runway section) and is never derived from confidence.
 
 Phase 4: every new row starts ``review_status = 'pending'``. Re-analysis
 replaces detector rows (and so their reviews, which judged the old output) but
@@ -29,6 +30,7 @@ from app.core.security import AuthenticatedUser
 from app.integrations.inference_client import InferenceClient
 from app.integrations.supabase_client import SupabaseGateway
 from app.schemas.detection import SEVERITY_NOT_ASSESSED, DefectOut, ImageAnalysisOut
+from app.services.severity_service import SeverityService, fields_changed, now_iso
 
 VALID_CATEGORIES = {"surface_crack", "pothole_deterioration", "fod", "standing_water", "marking_deterioration"}
 
@@ -69,6 +71,7 @@ class AnalysisService:
         self.gateway = gateway
         self.inference = inference
         self.settings = settings
+        self.severity = SeverityService(gateway)
 
     async def analyze_image(self, inspection_id: str, image_id: str, user: AuthenticatedUser) -> ImageAnalysisOut:
         inspection = await self.gateway.get_inspection(inspection_id, user.raw_token)
@@ -123,6 +126,24 @@ class AnalysisService:
                 )
                 if row:
                     rows.append(row)
+
+            # Phase 5: score the new rows together with the inspector's kept manual
+            # boxes, because clustering counts every real defect in the frame.
+            manual = [
+                d for d in inspection.get("defects") or []
+                if d.get("image_id") == image_id and d.get("detection_source") == "manual"
+            ]
+            criteria = await self.severity.criteria_for_airport(inspection.get("airport_id"), user.raw_token)
+            plans = self.severity.plan(rows + manual, inspection.get("runway_section"), criteria, now_iso())
+            for row, patch in zip(rows, plans[: len(rows)]):
+                if patch:
+                    row.update(patch)
+            manual_out: List[Dict[str, Any]] = []
+            for d, patch in zip(manual, plans[len(rows):]):
+                if patch and fields_changed(d, patch):
+                    d = await self.gateway.update_defect(d["id"], patch, user.raw_token) or {**d, **patch}
+                manual_out.append(d)
+
             stored = await self.gateway.replace_image_defects(image_id, rows, user.raw_token)
 
             analyzed_at = datetime.now(timezone.utc)
@@ -162,11 +183,7 @@ class AnalysisService:
 
         defects = [DefectOut(**r) for r in (stored or [])]
         # Manual missed-defect rows survive re-analysis; return them too.
-        kept_manual = [
-            DefectOut(**d) for d in inspection.get("defects") or []
-            if d.get("image_id") == image_id and d.get("detection_source") == "manual"
-        ]
-        defects += kept_manual
+        defects += [DefectOut(**d) for d in manual_out]
         return ImageAnalysisOut(
             inspection_id=inspection_id,
             image_id=image_id,

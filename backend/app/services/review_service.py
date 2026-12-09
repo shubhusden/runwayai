@@ -19,6 +19,8 @@ from typing import Any, Dict, List, Optional
 from app.core.exceptions import AuthorizationError, NotFoundError, ValidationError
 from app.core.security import AuthenticatedUser
 from app.integrations.supabase_client import SupabaseGateway
+from app.services import severity_engine
+from app.services.severity_service import SeverityService
 from app.schemas.detection import (
     SEVERITY_NOT_ASSESSED,
     CategoryQuality,
@@ -46,6 +48,15 @@ def _ratio(num: int, den: int) -> Optional[float]:
 class ReviewService:
     def __init__(self, gateway: SupabaseGateway) -> None:
         self.gateway = gateway
+        self.severity = SeverityService(gateway)
+
+    async def _rescored(
+        self, inspection_id: str, image_id: str, defect_id: Optional[str], user: AuthenticatedUser,
+        fallback: Optional[Dict[str, Any]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Phase 5: a review changes the image's real defects, so rescore it (clusters)."""
+        rows = await self.severity.rescore_after_change(inspection_id, image_id, user)
+        return rows.get(defect_id, fallback) if defect_id else None
 
     async def _owned_inspection(self, inspection_id: str, user: AuthenticatedUser) -> Dict[str, Any]:
         inspection = await self.gateway.get_inspection(inspection_id, user.raw_token)
@@ -70,18 +81,19 @@ class ReviewService:
         if defect.get("detection_source") == "manual":
             raise ValidationError("Manual (missed-defect) boxes are always confirmed; delete the box instead")
         reviewed = payload.review_status != "pending"
-        row = await self.gateway.update_defect(
-            defect_id,
-            {
-                "review_status": payload.review_status,
-                "review_note": payload.review_note,
-                "reviewed_by": user.user_id if reviewed else None,
-                "reviewed_at": datetime.now(timezone.utc).isoformat() if reviewed else None,
-            },
-            user.raw_token,
-        )
+        patch: Dict[str, Any] = {
+            "review_status": payload.review_status,
+            "review_note": payload.review_note,
+            "reviewed_by": user.user_id if reviewed else None,
+            "reviewed_at": datetime.now(timezone.utc).isoformat() if reviewed else None,
+        }
+        if payload.review_status == "false_positive":
+            # Not a defect, so no severity (and any inspector override goes with it).
+            patch.update(severity_engine.unassessed_fields(severity_engine.FALSE_POSITIVE_RATIONALE))
+        row = await self.gateway.update_defect(defect_id, patch, user.raw_token)
         if not row:
             raise NotFoundError("Defect not found")
+        row = await self._rescored(inspection_id, defect["image_id"], defect_id, user, row)
         return DefectOut(**row)
 
     async def add_missed_defect(
@@ -134,6 +146,7 @@ class ReviewService:
             },
             user.raw_token,
         )
+        row = await self._rescored(inspection_id, image_id, row["id"], user, row)
         return DefectOut(**row)
 
     async def delete_missed_defect(self, inspection_id: str, defect_id: str, user: AuthenticatedUser) -> None:
@@ -142,6 +155,7 @@ class ReviewService:
         if defect.get("detection_source") != "manual":
             raise ValidationError("Only manual (missed-defect) boxes can be deleted; mark detections as false positives")
         await self.gateway.delete_defect(defect_id, user.raw_token)
+        await self._rescored(inspection_id, defect["image_id"], None, user)
 
     async def quality_summary(
         self,

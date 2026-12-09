@@ -15,6 +15,7 @@ from app.integrations.supabase_client import SupabaseGateway
 from app.services.analysis_service import AnalysisService
 from app.services.inspection_service import InspectionService
 from app.services.review_service import ReviewService
+from app.services.severity_service import SeverityService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -76,3 +77,7 @@ def get_analysis_service(
 
 def get_review_service(gateway: SupabaseGateway = Depends(get_supabase_gateway)) -> ReviewService:
     return ReviewService(gateway=gateway)
+
+
+def get_severity_service(gateway: SupabaseGateway = Depends(get_supabase_gateway)) -> SeverityService:
+    return SeverityService(gateway=gateway)

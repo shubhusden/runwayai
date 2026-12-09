@@ -18,7 +18,8 @@ class names, and a red "DEMO MODE - NOT AI DETECTIONS" banner on the
 annotated image. The backend stores it with `defects.is_demo = true`.
 
 Confidence is the model's visual certainty only. The service returns no
-severity; Phase 5 adds rule-based severity from explicit criteria.
+severity: the backend computes rule-based severity (Phase 5) from category,
+box size, clustering and runway section, never from confidence.
 
 ## Run locally (Windows PowerShell, from the repo root)
 

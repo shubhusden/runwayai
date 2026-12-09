@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   Activity,
   FileText,
+  Gauge,
   GitCompare,
   History,
   LayoutDashboard,
@@ -24,6 +25,7 @@ const NAV_ITEMS = [
   { to: '/inspections/new', label: 'New Inspection', icon: PlusCircle },
   { to: '/inspections', label: 'Inspection History', icon: History },
   { to: '/analysis', label: 'Defect Analysis', icon: ScanSearch },
+  { to: '/severity', label: 'Severity', icon: Gauge },
   { to: '/monitoring', label: 'Runway Monitoring', icon: Activity },
   { to: '/comparisons', label: 'Historical Comparison', icon: GitCompare },
   { to: '/reports', label: 'Reports', icon: FileText },

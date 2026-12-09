@@ -41,6 +41,8 @@ class InMemorySupabaseGateway:
         self.deleted_objects: List[tuple[str, str]] = []
         self.defects: Dict[str, Dict[str, Any]] = {}
         self.uploaded_objects: Dict[tuple[str, str], bytes] = {}
+        self.severity_criteria: Dict[str, Dict[str, Any]] = {}
+        self.defect_updates = 0
 
     async def get_profile(self, user_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
         return self.profiles.get(user_id)
@@ -204,6 +206,17 @@ class InMemorySupabaseGateway:
         assert src != "manual" or (r["confidence_score"] is None and r.get("model_version") is None)
         assert r.get("review_status", "pending") in {"pending", "confirmed", "false_positive"}
         assert src != "manual" or r.get("review_status") == "confirmed"
+        # 0005 (Phase 5 severity)
+        sev = r.get("severity", "unassessed")
+        assert sev in {"critical", "high", "medium", "low", "unassessed"}
+        assert (sev == "unassessed") == (r.get("severity_source") is None)
+        assert r.get("severity_source") in {None, "rules", "inspector"}
+        if r.get("severity_source") == "inspector":
+            assert r.get("severity_override_by") and (r.get("severity_override_note") or "").strip()
+        assert r.get("review_status", "pending") != "false_positive" or sev == "unassessed"
+        assert not r.get("is_verified_criteria") or sev != "unassessed"
+        score = r.get("severity_score")
+        assert score is None or 0 <= score <= 100
 
     def _insert(self, r: Dict[str, Any]) -> Dict[str, Any]:
         self._check_constraints(r)
@@ -221,6 +234,7 @@ class InMemorySupabaseGateway:
             return None
         candidate = {**row, **payload}
         self._check_constraints(candidate)
+        self.defect_updates += 1
         row.update(payload)
         return row
 
@@ -244,6 +258,50 @@ class InMemorySupabaseGateway:
             rows.append({**d, "inspection_images": {"model_version": img.get("model_version")}})
         return rows[:limit]
 
+    async def list_defects_for_severity(
+        self, _user_token: str, *, inspection_id: Optional[str] = None, airport_id: Optional[str] = None,
+        runway_id: Optional[str] = None, date_from: Optional[str] = None, date_to: Optional[str] = None,
+        include_demo: bool = False, limit: int = 10000,
+    ) -> List[Dict[str, Any]]:
+        rows = []
+        for d in self.defects.values():
+            insp = self.inspections.get(d["inspection_id"])
+            if not insp:
+                continue
+            if inspection_id and d["inspection_id"] != inspection_id:
+                continue
+            if airport_id and insp["airport_id"] != airport_id:
+                continue
+            if runway_id and insp["runway_id"] != runway_id:
+                continue
+            if date_from and insp["inspection_date"] < date_from:
+                continue
+            if date_to and insp["inspection_date"] > date_to:
+                continue
+            if not include_demo and d.get("detection_source") == "demo":
+                continue
+            rows.append({**d, "inspections": {
+                "inspection_date": insp["inspection_date"], "runway_section": insp["runway_section"],
+                "airport_id": insp["airport_id"], "runway_id": insp["runway_id"],
+                "airports": self.airports.get(insp["airport_id"]),
+                "runways": self.runways.get(insp["runway_id"]),
+            }})
+        return rows[:limit]
+
+    async def get_severity_criteria(self, airport_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
+        return self.severity_criteria.get(airport_id)
+
+    async def upsert_severity_criteria(self, row: Dict[str, Any], _user_token: str) -> Dict[str, Any]:
+        assert (row["approval_reference"] is None) == (row["approved_at"] is None)
+        now = datetime.now(timezone.utc).isoformat()
+        existing = self.severity_criteria.get(row["airport_id"]) or {"id": str(uuid4()), "created_at": now}
+        merged = {**existing, **row, "updated_at": now}
+        self.severity_criteria[row["airport_id"]] = merged
+        return merged
+
+    async def delete_severity_criteria(self, airport_id: str, _user_token: str) -> None:
+        self.severity_criteria.pop(airport_id, None)
+
     async def upload_storage_object(
         self, bucket: str, object_path: str, content: bytes, content_type: str, _user_token: Optional[str] = None
     ) -> None:
@@ -257,6 +315,7 @@ class FakeInferenceClient:
         self.mode = mode
         self.calls: List[str] = []
         self.error: Optional[Exception] = None
+        self.extra_detections: List[Dict[str, Any]] = []
 
     @property
     def is_configured(self) -> bool:
@@ -281,6 +340,7 @@ class FakeInferenceClient:
                  "is_demo": demo},
                 {"category": "not_a_category", "class_name": "x", "confidence": None, "bbox": bbox,
                  "area_px": 1, "area_ratio": 0.0, "is_demo": demo},
+                *self.extra_detections,
             ],
             "warnings": [],
             "timing_ms": {"total": 12.0},

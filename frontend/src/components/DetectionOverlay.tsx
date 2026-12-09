@@ -79,7 +79,10 @@ export function DetectionOverlay({
                 {((d.measured_dimensions?.area_ratio ?? 0) * 100).toFixed(2)}% of frame
                 {' · '}
                 <span title={d.severity_rationale ?? undefined}>
-                  severity {d.severity === 'unassessed' ? 'not assessed' : d.severity}
+                  severity{' '}
+                  {d.severity === 'unassessed'
+                    ? 'not assessed'
+                    : `${d.severity}${d.is_verified_criteria ? '' : '*'}`}
                 </span>
               </span>
             </li>

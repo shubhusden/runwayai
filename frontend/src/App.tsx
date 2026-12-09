@@ -13,6 +13,7 @@ import { OverviewPage } from './pages/OverviewPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { RunwayMonitoringPage } from './pages/RunwayMonitoringPage'
 import { SettingsPage } from './pages/SettingsPage'
+import { SeverityDashboardPage } from './pages/SeverityDashboardPage'
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth()
@@ -52,6 +53,7 @@ export function App() {
             <Route path="/inspections/:inspectionId" element={<InspectionDetailPage />} />
             <Route path="/analysis" element={<DefectAnalysisPage />} />
             <Route path="/analysis/:inspectionId" element={<DefectAnalysisPage />} />
+            <Route path="/severity" element={<SeverityDashboardPage />} />
             <Route path="/monitoring" element={<RunwayMonitoringPage />} />
             <Route
               path="/comparisons"

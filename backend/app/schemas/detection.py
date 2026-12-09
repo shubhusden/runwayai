@@ -14,9 +14,11 @@ Severity = Literal["critical", "high", "medium", "low", "unassessed"]
 DetectionSource = Literal["model", "demo", "manual"]
 ReviewStatus = Literal["pending", "confirmed", "false_positive"]
 
+SeveritySource = Literal["rules", "inspector"]
+
 SEVERITY_NOT_ASSESSED = (
-    "Not assessed. Severity scoring arrives in Phase 5 and will use explicit criteria; "
-    "detection confidence is not a severity."
+    "Not assessed yet. Severity comes from explicit rules (category, relative size, clustering, "
+    "runway section); detection confidence is not a severity."
 )
 
 
@@ -41,6 +43,14 @@ class DefectOut(BaseModel):
     reviewed_at: Optional[datetime] = None
     review_note: Optional[str] = None
     created_at: Optional[datetime] = None
+    # Phase 5: rule-based preliminary severity
+    severity_score: Optional[int] = None
+    severity_factors: Optional[List[Dict[str, Any]]] = None
+    severity_criteria_version: Optional[str] = None
+    severity_source: Optional[SeveritySource] = None
+    severity_assessed_at: Optional[datetime] = None
+    severity_override_by: Optional[str] = None
+    severity_override_note: Optional[str] = None
 
     @model_validator(mode="before")
     @classmethod

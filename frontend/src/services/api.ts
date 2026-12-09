@@ -2,6 +2,7 @@ import { supabase } from './supabase'
 import type {
   Airport,
   Defect,
+  EffectiveCriteria,
   HealthStatus,
   ImageAnalysis,
   Inspection,
@@ -10,8 +11,12 @@ import type {
   ManualDefectInput,
   Profile,
   QualitySummary,
+  ReassessResult,
   ReviewStatus,
   Runway,
+  SeverityCriteria,
+  SeverityLevel,
+  SeveritySummary,
 } from '../types/api'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '')
@@ -188,5 +193,46 @@ export const api = {
     if (filters?.include_demo) params.set('include_demo', 'true')
     const qs = params.toString()
     return apiRequest<QualitySummary>(`/analysis/quality${qs ? `?${qs}` : ''}`)
+  },
+
+  // Phase 5: preliminary severity
+  overrideSeverity: (inspectionId: string, defectId: string, severity: SeverityLevel | null, note?: string) =>
+    apiRequest<Defect>(`/inspections/${inspectionId}/defects/${defectId}/severity`, {
+      method: 'PATCH',
+      body: JSON.stringify({ severity, note: note || null }),
+    }),
+
+  reassessSeverity: (inspectionId: string) =>
+    apiRequest<ReassessResult>(`/inspections/${inspectionId}/severity/reassess`, { method: 'POST' }),
+
+  getSeverityCriteria: (airportId?: string) =>
+    apiRequest<EffectiveCriteria>(`/severity/criteria${airportId ? `?airport_id=${airportId}` : ''}`),
+
+  saveSeverityCriteria: (airportId: string, criteria: SeverityCriteria, approvalReference?: string) =>
+    apiRequest<EffectiveCriteria>(`/severity/criteria/${airportId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ criteria, approval_reference: approvalReference || null }),
+    }),
+
+  deleteSeverityCriteria: (airportId: string) =>
+    apiRequest<void>(`/severity/criteria/${airportId}`, { method: 'DELETE' }),
+
+  getSeveritySummary: (filters?: {
+    inspection_id?: string
+    airport_id?: string
+    runway_id?: string
+    date_from?: string
+    date_to?: string
+    include_demo?: boolean
+  }) => {
+    const params = new URLSearchParams()
+    if (filters?.inspection_id) params.set('inspection_id', filters.inspection_id)
+    if (filters?.airport_id) params.set('airport_id', filters.airport_id)
+    if (filters?.runway_id) params.set('runway_id', filters.runway_id)
+    if (filters?.date_from) params.set('date_from', filters.date_from)
+    if (filters?.date_to) params.set('date_to', filters.date_to)
+    if (filters?.include_demo) params.set('include_demo', 'true')
+    const qs = params.toString()
+    return apiRequest<SeveritySummary>(`/severity/summary${qs ? `?${qs}` : ''}`)
   },
 }

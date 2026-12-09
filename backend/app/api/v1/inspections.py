@@ -6,7 +6,13 @@ from typing import List, Optional
 
 from fastapi import APIRouter, Depends, Query, status
 
-from app.api.deps import get_analysis_service, get_current_user, get_inspection_service, get_review_service
+from app.api.deps import (
+    get_analysis_service,
+    get_current_user,
+    get_inspection_service,
+    get_review_service,
+    get_severity_service,
+)
 from app.core.security import AuthenticatedUser
 from app.schemas.detection import DefectOut, DefectReviewIn, ImageAnalysisOut, ManualDefectIn
 from app.schemas.inspection import (
@@ -20,6 +26,8 @@ from app.schemas.inspection import (
 from app.services.analysis_service import AnalysisService
 from app.services.inspection_service import InspectionService
 from app.services.review_service import ReviewService
+from app.services.severity_service import SeverityService
+from app.schemas.severity import ReassessOut, SeverityOverrideIn
 
 router = APIRouter(prefix="/inspections", tags=["inspections"])
 
@@ -70,8 +78,14 @@ async def update_inspection(
     payload: InspectionUpdate,
     user: AuthenticatedUser = Depends(get_current_user),
     service: InspectionService = Depends(get_inspection_service),
+    severity: SeverityService = Depends(get_severity_service),
 ) -> InspectionDetailOut:
-    return await service.update_inspection(inspection_id, payload, user)
+    updated = await service.update_inspection(inspection_id, payload, user)
+    if payload.runway_section is not None and any(img.defects for img in updated.images):
+        # The section is a severity input (zone keywords): rescore, then return fresh rows.
+        await severity.reassess_inspection(inspection_id, user)
+        updated = await service.get_inspection_detail(inspection_id, user)
+    return updated
 
 
 @router.delete("/{inspection_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -158,3 +172,28 @@ async def delete_missed_defect(
 ) -> None:
     """Delete a manual missed-defect box (detector output is reviewed, not deleted)."""
     await service.delete_missed_defect(inspection_id, defect_id, user)
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: preliminary severity
+# ---------------------------------------------------------------------------
+@router.post("/{inspection_id}/severity/reassess", response_model=ReassessOut)
+async def reassess_severity(
+    inspection_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: SeverityService = Depends(get_severity_service),
+) -> ReassessOut:
+    """Rescore every defect with the criteria now in force (inspector overrides are kept)."""
+    return await service.reassess_inspection(inspection_id, user)
+
+
+@router.patch("/{inspection_id}/defects/{defect_id}/severity", response_model=DefectOut)
+async def override_severity(
+    inspection_id: str,
+    defect_id: str,
+    payload: SeverityOverrideIn,
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: SeverityService = Depends(get_severity_service),
+) -> DefectOut:
+    """Set an inspector severity (note required), or send severity: null to return to the rules."""
+    return await service.override_severity(inspection_id, defect_id, payload, user)
