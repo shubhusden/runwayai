@@ -10,6 +10,10 @@ Honesty rules enforced here:
   demo mode, the analysis is rejected instead of stored;
 * demo rows get ``is_demo = true`` and ``confidence_score = null``;
 * severity is stored as ``unassessed`` (Phase 5), never derived from confidence.
+
+Phase 4: every new row starts ``review_status = 'pending'``. Re-analysis
+replaces detector rows (and so their reviews, which judged the old output) but
+keeps the inspector's manual missed-defect boxes.
 """
 
 from __future__ import annotations
@@ -55,6 +59,8 @@ def detection_to_defect_row(
         "severity_rationale": SEVERITY_NOT_ASSESSED,
         "is_demo": is_demo,
         "model_version": model_version,
+        "detection_source": "demo" if is_demo else "model",
+        "review_status": "pending",
     }
 
 
@@ -126,6 +132,7 @@ class AnalysisService:
                 "model_version": model_version,
                 "analyzed_at": analyzed_at.isoformat(),
                 "annotated_image_path": annotated_path,
+                "analysis_params": result.get("detector_params") or None,
             }
             if info.get("width_px") and info.get("height_px"):
                 image_patch["width_px"] = int(info["width_px"])
@@ -154,6 +161,12 @@ class AnalysisService:
                 annotated_signed = None
 
         defects = [DefectOut(**r) for r in (stored or [])]
+        # Manual missed-defect rows survive re-analysis; return them too.
+        kept_manual = [
+            DefectOut(**d) for d in inspection.get("defects") or []
+            if d.get("image_id") == image_id and d.get("detection_source") == "manual"
+        ]
+        defects += kept_manual
         return ImageAnalysisOut(
             inspection_id=inspection_id,
             image_id=image_id,
@@ -166,4 +179,5 @@ class AnalysisService:
             defects=defects,
             warnings=list(result.get("warnings") or []),
             timing_ms=result.get("timing_ms") or {},
+            analysis_params=result.get("detector_params") or {},
         )

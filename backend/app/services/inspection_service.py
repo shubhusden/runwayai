@@ -201,6 +201,7 @@ class InspectionService:
                     model_version=img.get("model_version"),
                     uploaded_at=img.get("uploaded_at"),
                     analyzed_at=img.get("analyzed_at"),
+                    analysis_params=img.get("analysis_params"),
                     original_signed_url=orig_signed,
                     annotated_signed_url=ann_signed,
                     defects=defects_by_image.get(img["id"], []),

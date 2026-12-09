@@ -14,6 +14,7 @@ from app.integrations.inference_client import InferenceClient
 from app.integrations.supabase_client import SupabaseGateway
 from app.services.analysis_service import AnalysisService
 from app.services.inspection_service import InspectionService
+from app.services.review_service import ReviewService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -71,3 +72,7 @@ def get_analysis_service(
     settings: Settings = Depends(get_settings),
 ) -> AnalysisService:
     return AnalysisService(gateway=gateway, inference=inference, settings=settings)
+
+
+def get_review_service(gateway: SupabaseGateway = Depends(get_supabase_gateway)) -> ReviewService:
+    return ReviewService(gateway=gateway)

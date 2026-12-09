@@ -11,6 +11,13 @@ from app.core.config import Settings
 from app.core.exceptions import UpstreamError
 
 
+DEFECT_COLUMNS = (
+    "id,inspection_id,image_id,defect_category,class_name,confidence_score,bounding_box,severity,"
+    "measured_dimensions,is_verified_criteria,severity_rationale,is_demo,model_version,"
+    "detection_source,review_status,reviewed_by,reviewed_at,review_note,created_at"
+)
+
+
 class SupabaseGateway:
     """Thin async client for Supabase PostgREST and Storage REST APIs."""
 
@@ -217,9 +224,9 @@ class SupabaseGateway:
                     "id,user_id,airport_id,runway_id,inspection_date,runway_section,notes,status,created_at,updated_at,"
                     "airports(airport_name,airport_code),runways(runway_identifier),"
                     "inspection_images(id,inspection_id,original_image_path,annotated_image_path,original_filename,"
-                    "content_type,file_size_bytes,width_px,height_px,inference_mode,model_version,uploaded_at,analyzed_at),"
-                    "defects(id,image_id,defect_category,class_name,confidence_score,bounding_box,severity,"
-                    "measured_dimensions,is_verified_criteria,severity_rationale,is_demo,model_version,created_at)"
+                    "content_type,file_size_bytes,width_px,height_px,inference_mode,model_version,uploaded_at,analyzed_at,"
+                    "analysis_params),"
+                    f"defects({DEFECT_COLUMNS})"
                 ),
             },
         )
@@ -281,12 +288,16 @@ class SupabaseGateway:
     async def replace_image_defects(
         self, image_id: str, rows: List[Dict[str, Any]], user_token: str
     ) -> List[Dict[str, Any]]:
-        """Delete previous detections for the image, then insert the new set."""
+        """Delete previous detector output for the image, then insert the new set.
+
+        Manual (missed-defect) rows drawn by inspectors are kept: they describe
+        the image, not a model run.
+        """
         await self._request(
             "DELETE",
             "/rest/v1/defects",
             headers=self._rest_headers(user_token),
-            params={"image_id": f"eq.{image_id}"},
+            params={"image_id": f"eq.{image_id}", "detection_source": "neq.manual"},
         )
         if not rows:
             return []
@@ -294,8 +305,74 @@ class SupabaseGateway:
             "POST",
             "/rest/v1/defects",
             headers=self._rest_headers(user_token, prefer="return=representation"),
+            params={"select": DEFECT_COLUMNS},
             json_body=rows,
         )
+
+    async def get_defect(self, defect_id: str, user_token: str) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "GET",
+            "/rest/v1/defects",
+            headers=self._rest_headers(user_token),
+            params={"id": f"eq.{defect_id}", "select": DEFECT_COLUMNS},
+        )
+        return rows[0] if rows else None
+
+    async def update_defect(
+        self, defect_id: str, payload: Dict[str, Any], user_token: str
+    ) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "PATCH",
+            "/rest/v1/defects",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            params={"id": f"eq.{defect_id}", "select": DEFECT_COLUMNS},
+            json_body=payload,
+        )
+        return rows[0] if rows else None
+
+    async def insert_defect(self, row: Dict[str, Any], user_token: str) -> Dict[str, Any]:
+        rows = await self._request(
+            "POST",
+            "/rest/v1/defects",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            params={"select": DEFECT_COLUMNS},
+            json_body=row,
+        )
+        return rows[0]
+
+    async def delete_defect(self, defect_id: str, user_token: str) -> None:
+        await self._request(
+            "DELETE",
+            "/rest/v1/defects",
+            headers=self._rest_headers(user_token),
+            params={"id": f"eq.{defect_id}"},
+        )
+
+    async def list_defects_for_quality(
+        self,
+        user_token: str,
+        *,
+        inspection_id: Optional[str] = None,
+        include_demo: bool = False,
+        limit: int = 10000,
+    ) -> List[Dict[str, Any]]:
+        """Lightweight defect rows for review statistics (RLS decides visibility).
+
+        The image's model_version is embedded so manual (missed) rows, which
+        carry no model_version, can be attributed to the model that missed them.
+        """
+        params: Dict[str, str] = {
+            "select": (
+                "defect_category,detection_source,review_status,model_version,inspection_id,"
+                "inspection_images(model_version)"
+            ),
+            "limit": str(limit),
+        }
+        if inspection_id:
+            params["inspection_id"] = f"eq.{inspection_id}"
+        if not include_demo:
+            params["detection_source"] = "neq.demo"
+        return await self._request("GET", "/rest/v1/defects", headers=self._rest_headers(user_token), params=params)
 
     async def delete_inspection_image(self, image_id: str, user_token: str) -> None:
         await self._request(

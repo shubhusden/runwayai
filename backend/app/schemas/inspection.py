@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -93,6 +93,7 @@ class InspectionImageOut(BaseModel):
     model_version: Optional[str] = None
     uploaded_at: Optional[datetime] = None
     analyzed_at: Optional[datetime] = None
+    analysis_params: Optional[Dict[str, Any]] = None
     original_signed_url: Optional[str] = None
     annotated_signed_url: Optional[str] = None
     defects: List[DefectOut] = Field(default_factory=list)
