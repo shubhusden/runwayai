@@ -1,23 +1,10 @@
 import { useState } from 'react'
 import { AlertTriangle } from 'lucide-react'
 
-import type { Defect, DefectCategory, InferenceMode } from '../types/api'
+import type { Defect, InferenceMode } from '../types/api'
+import { CATEGORY_COLORS, CATEGORY_LABELS, confidenceText } from './defectStyles'
 
-export const CATEGORY_LABELS: Record<DefectCategory, string> = {
-  surface_crack: 'Surface Crack',
-  pothole_deterioration: 'Pothole / Deterioration',
-  fod: 'FOD',
-  standing_water: 'Standing Water',
-  marking_deterioration: 'Marking Deterioration',
-}
-
-const CATEGORY_COLORS: Record<DefectCategory, string> = {
-  surface_crack: '#FBBF24',
-  pothole_deterioration: '#F97316',
-  fod: '#E879F9',
-  standing_water: '#38BDF8',
-  marking_deterioration: '#F1F5F9',
-}
+export { CATEGORY_LABELS }
 
 /** Shows the original image with detection boxes drawn from normalized coordinates. */
 export function DetectionOverlay({
@@ -57,7 +44,7 @@ export function DetectionOverlay({
                 fill={active === d.id ? `${color}33` : 'none'}
                 stroke={color}
                 strokeWidth={active === d.id ? 3 : 2}
-                strokeDasharray={d.is_demo ? '6 4' : undefined}
+                strokeDasharray={d.detection_source === 'manual' ? '2 3' : d.is_demo ? '6 4' : undefined}
                 vectorEffect="non-scaling-stroke"
               />
             )
@@ -87,7 +74,7 @@ export function DetectionOverlay({
                 {CATEGORY_LABELS[d.defect_category] ?? d.defect_category}
               </span>
               <span className="font-mono text-slate-400">
-                {d.confidence_score === null ? 'no model confidence' : `conf ${d.confidence_score.toFixed(2)}`}
+                {confidenceText(d)}
                 {' · '}
                 {((d.measured_dimensions?.area_ratio ?? 0) * 100).toFixed(2)}% of frame
                 {' · '}

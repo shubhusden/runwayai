@@ -1,12 +1,16 @@
 import { supabase } from './supabase'
 import type {
   Airport,
+  Defect,
   HealthStatus,
   ImageAnalysis,
   Inspection,
   InspectionDetail,
   InspectionImage,
+  ManualDefectInput,
   Profile,
+  QualitySummary,
+  ReviewStatus,
   Runway,
 } from '../types/api'
 
@@ -160,4 +164,29 @@ export const api = {
     apiRequest<void>(`/inspections/${inspectionId}/images/${imageId}`, {
       method: 'DELETE',
     }),
+
+  // Phase 4: review of detections (field false-positive / false-negative analysis)
+  reviewDefect: (inspectionId: string, defectId: string, reviewStatus: ReviewStatus, reviewNote?: string) =>
+    apiRequest<Defect>(`/inspections/${inspectionId}/defects/${defectId}/review`, {
+      method: 'PATCH',
+      body: JSON.stringify({ review_status: reviewStatus, review_note: reviewNote || null }),
+    }),
+
+  addMissedDefect: (inspectionId: string, imageId: string, payload: ManualDefectInput) =>
+    apiRequest<Defect>(`/inspections/${inspectionId}/images/${imageId}/defects`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteMissedDefect: (inspectionId: string, defectId: string) =>
+    apiRequest<void>(`/inspections/${inspectionId}/defects/${defectId}`, { method: 'DELETE' }),
+
+  getQualitySummary: (filters?: { inspection_id?: string; model_version?: string; include_demo?: boolean }) => {
+    const params = new URLSearchParams()
+    if (filters?.inspection_id) params.set('inspection_id', filters.inspection_id)
+    if (filters?.model_version) params.set('model_version', filters.model_version)
+    if (filters?.include_demo) params.set('include_demo', 'true')
+    const qs = params.toString()
+    return apiRequest<QualitySummary>(`/analysis/quality${qs ? `?${qs}` : ''}`)
+  },
 }

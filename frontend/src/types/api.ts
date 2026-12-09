@@ -38,6 +38,12 @@ export type Severity = 'critical' | 'high' | 'medium' | 'low' | 'unassessed'
 
 export type InferenceMode = 'demo' | 'yolo'
 
+/** Phase 4: where a defect row came from. 'manual' = drawn by an inspector because the model missed it. */
+export type DetectionSource = 'model' | 'demo' | 'manual'
+
+/** Phase 4: inspector verdict on a detection. */
+export type ReviewStatus = 'pending' | 'confirmed' | 'false_positive'
+
 export interface DefectBoundingBox {
   x1: number
   y1: number
@@ -64,7 +70,45 @@ export interface Defect {
   severity_rationale?: string | null
   is_demo: boolean
   model_version?: string | null
+  detection_source: DetectionSource
+  review_status: ReviewStatus
+  reviewed_by?: string | null
+  reviewed_at?: string | null
+  review_note?: string | null
   created_at?: string | null
+}
+
+export interface QualityCounts {
+  detections: number
+  confirmed: number
+  false_positives: number
+  pending: number
+  missed: number
+  precision_estimate: number | null
+  recall_estimate: number | null
+}
+
+export interface CategoryQuality extends QualityCounts {
+  defect_category: DefectCategory
+}
+
+export interface QualitySummary {
+  scope: { inspection_id?: string | null; model_version?: string | null }
+  includes_demo: boolean
+  model_versions: string[]
+  totals: QualityCounts
+  categories: CategoryQuality[]
+  reviewed_fraction: number | null
+  note: string
+}
+
+export interface ManualDefectInput {
+  defect_category: DefectCategory
+  x1_norm: number
+  y1_norm: number
+  x2_norm: number
+  y2_norm: number
+  review_note?: string
 }
 
 export interface ImageAnalysis {
@@ -79,6 +123,7 @@ export interface ImageAnalysis {
   defects: Defect[]
   warnings: string[]
   timing_ms: Record<string, number>
+  analysis_params?: Record<string, unknown>
 }
 
 export interface InspectionImage {
@@ -95,6 +140,7 @@ export interface InspectionImage {
   model_version?: string | null
   uploaded_at?: string | null
   analyzed_at?: string | null
+  analysis_params?: Record<string, unknown> | null
   original_signed_url?: string | null
   annotated_signed_url?: string | null
   defects?: Defect[]

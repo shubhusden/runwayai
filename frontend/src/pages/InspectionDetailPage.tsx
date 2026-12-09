@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowLeft, Loader2, Save, ScanSearch, Trash2, Upload } from 'lucide-react'
+import { ArrowLeft, Loader2, Maximize2, Save, ScanSearch, Trash2, Upload } from 'lucide-react'
 
 import { DetectionOverlay } from '../components/DetectionOverlay'
 import { ImageDropzone, type QueuedImageFile } from '../components/ImageDropzone'
@@ -312,6 +312,15 @@ export function InspectionDetailPage() {
                       </p>
                     </div>
                     <div className="flex items-center gap-1">
+                      {img.analyzed_at && (
+                        <Link
+                          to={`/analysis/${inspection.id}?image=${img.id}`}
+                          className="rounded p-1.5 text-slate-400 hover:bg-sky-500/10 hover:text-sky-300"
+                          title="Open in Defect Analysis (zoom, filters, review)"
+                        >
+                          <Maximize2 className="h-4 w-4" />
+                        </Link>
+                      )}
                       {canModify && (
                         <button
                           type="button"
