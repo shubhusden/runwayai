@@ -85,6 +85,9 @@ class DetectionResult(BaseModel):
     image: ImageInfo
     detections: list[Detection]
     preprocessing: dict = Field(default_factory=dict)
+    detector_params: dict = Field(
+        default_factory=dict, description="Thresholds / tiling / TTA used for this result (Phase 4)"
+    )
     warnings: list[str] = Field(default_factory=list)
     timing_ms: dict[str, float] = Field(default_factory=dict)
     annotated_image_jpeg_base64: str | None = None

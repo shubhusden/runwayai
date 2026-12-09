@@ -4,6 +4,18 @@ Typical run on an RTX 3050 6 GB (Windows, PowerShell, from the repo root):
 
     python ml/training/train.py --model yolo11n.pt --epochs 100 --imgsz 640 --device 0
 
+Phase 4 accuracy tuning:
+
+    # runway augmentation preset (default) vs Ultralytics defaults
+    python ml/training/train.py --preset ultralytics ...
+    # small FOD: larger input (batch drops to 4 on 6 GB)
+    python ml/training/train.py --model yolo11s.pt --imgsz 1280 --device 0
+    # fine-tune the Phase 3 model on the 5-class dataset
+    python ml/training/train.py --model ml/models/runway_defect_yolo.pt --epochs 60 --device 0
+
+Then tune per-class thresholds on the val split and inspect errors with
+``ml/evaluation/error_analysis.py``.
+
 Outputs:
 * Ultralytics run folder under ml/runs/<name>/ (curves, confusion matrix, weights)
 * ml/models/runway_defect_yolo.pt  (copy of best.pt, what the service loads)
@@ -21,6 +33,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # ml/ on path
 
 from training.common import (  # noqa: E402
+    AUGMENT_PRESETS,
     DEFAULT_DATA,
     DEFAULT_MODELS_DIR,
     DEFAULT_RUNS_DIR,
@@ -46,6 +59,12 @@ def parse_args(argv=None):
     ap.add_argument("--name", help="run name (default: model version)")
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--output", type=Path, default=DEFAULT_MODELS_DIR / "runway_defect_yolo.pt")
+    ap.add_argument("--preset", default="runway", choices=sorted(AUGMENT_PRESETS),
+                    help="augmentation preset (see training/common.py)")
+    ap.add_argument("--cos-lr", action="store_true", help="cosine learning-rate schedule")
+    ap.add_argument("--cache", default="", choices=["", "ram", "disk"], help="cache images to speed up epochs")
+    ap.add_argument("--freeze", type=int, default=0, help="freeze the first N layers (small datasets)")
+    ap.add_argument("--resume", action="store_true", help="resume the run given by --model (last.pt)")
     return ap.parse_args(argv)
 
 
@@ -65,6 +84,14 @@ def main(argv=None) -> int:
     print(f"Training {version}: classes={list(data['names'].values())} batch={batch} device={args.device}")
 
     model = YOLO(args.model)
+    if args.resume:
+        model.train(resume=True)
+        print("Resumed run finished; copy weights/best.pt to ml/models/ yourself or re-run without --resume.")
+        return 0
+    augment = AUGMENT_PRESETS[args.preset]
+    extra = {"cos_lr": args.cos_lr, "freeze": args.freeze or None}
+    if args.cache:
+        extra["cache"] = args.cache
     model.train(
         data=str(args.data),
         epochs=args.epochs,
@@ -79,6 +106,8 @@ def main(argv=None) -> int:
         deterministic=True,
         amp=args.device != "cpu",
         plots=True,
+        **augment,
+        **{k: v for k, v in extra.items() if v is not None},
     )
     run_dir = Path(model.trainer.save_dir)
     best = run_dir / "weights" / "best.pt"
@@ -100,6 +129,10 @@ def main(argv=None) -> int:
         "imgsz": args.imgsz,
         "epochs": args.epochs,
         "batch": batch,
+        "augment_preset": args.preset,
+        "augment": augment,
+        "cos_lr": args.cos_lr,
+        "freeze": args.freeze,
         "trained_at": datetime.now(timezone.utc).isoformat(),
         "run_dir": str(run_dir),
         "dataset_manifest_sha256": manifest.get("manifest_sha256"),

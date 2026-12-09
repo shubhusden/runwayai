@@ -14,6 +14,32 @@ DEFAULT_DATA = ML_DIR / "datasets" / "processed" / "data.yaml"
 DEFAULT_MODELS_DIR = ML_DIR / "models"
 DEFAULT_RUNS_DIR = ML_DIR / "runs"
 
+# Augmentation presets passed straight to Ultralytics ``model.train``.
+# "runway": photos are taken from a vehicle or by hand, so the horizon is always
+# roughly horizontal: no vertical flips, small rotations, mild shear; strong
+# brightness jitter for sun angle / overcast / wet pavement; mosaic for small
+# FOD context and closed for the last epochs to learn real image statistics.
+# Colour hue is kept tight: marking paint and water reflections are identified
+# partly by colour.
+AUGMENT_PRESETS: dict[str, dict] = {
+    "ultralytics": {},
+    "runway": {
+        "fliplr": 0.5,
+        "flipud": 0.0,
+        "degrees": 5.0,
+        "shear": 2.0,
+        "perspective": 0.0005,
+        "scale": 0.5,
+        "translate": 0.1,
+        "hsv_h": 0.01,
+        "hsv_s": 0.5,
+        "hsv_v": 0.5,
+        "mosaic": 1.0,
+        "close_mosaic": 10,
+        "mixup": 0.0,
+    },
+}
+
 # RTX 3050 6 GB presets (batch size that fits with AMP at each image size).
 GPU_6GB_BATCH = {640: 16, 960: 8, 1280: 4}
 

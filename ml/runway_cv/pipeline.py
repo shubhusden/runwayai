@@ -43,6 +43,7 @@ def run_detection(
         ),
         detections=detections,
         preprocessing=pre.summary(),
+        detector_params=detector.analysis_params(),
         warnings=list(warnings or []),
         timing_ms={
             "preprocess": round((t1 - t0) * 1000, 1),

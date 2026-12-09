@@ -4,7 +4,7 @@ The category keys MUST match the ``defects.defect_category`` CHECK constraint in
 ``supabase/migrations/0001_initial_schema.sql``.
 
 YOLO class ids are assigned by the order of ``TRAINING_CLASSES``. The dataset
-YAML written by ``ml/training/make_dataset_yaml.py`` uses this order, so a model
+YAML written by ``ml/datasets/prepare_dataset.py`` uses this order, so a model
 trained with it maps back to categories without any extra configuration.
 """
 
@@ -32,9 +32,16 @@ CATEGORIES: dict[str, DefectCategory] = {
     )
 }
 
-# Phase 3 training targets, in YOLO class-id order. Append Phase 4 classes at the
-# END so existing class ids never shift.
-TRAINING_CLASSES: tuple[str, ...] = ("surface_crack", "pothole_deterioration", "fod")
+# Training targets, in YOLO class-id order. Phase 4 appended standing_water (3)
+# and marking_deterioration (4) at the END so Phase 3 class ids never shift: a
+# 3-class Phase 3 model still loads and maps correctly.
+TRAINING_CLASSES: tuple[str, ...] = (
+    "surface_crack",
+    "pothole_deterioration",
+    "fod",
+    "standing_water",
+    "marking_deterioration",
+)
 
 # Common label names found in public datasets (RDD2022, crack/pothole sets,
 # FOD-A, Roboflow exports) mapped to our keys. Matching is case-insensitive and
@@ -62,11 +69,24 @@ _ALIASES: dict[str, str] = {
     "fod": "fod",
     "debris": "fod",
     "foreignobjectdebris": "fod",
-    # phase 4
+    # standing water (Phase 4)
     "standingwater": "standing_water",
     "puddle": "standing_water",
+    "puddles": "standing_water",
+    "water": "standing_water",
+    "ponding": "standing_water",
+    "waterponding": "standing_water",
+    "wetpatch": "standing_water",
+    # marking deterioration (Phase 4)
     "markingdeterioration": "marking_deterioration",
     "fadedmarking": "marking_deterioration",
+    "fadedmarkings": "marking_deterioration",
+    "wornmarking": "marking_deterioration",
+    "peeledmarking": "marking_deterioration",
+    "rubberdeposit": "marking_deterioration",
+    "rubbercontamination": "marking_deterioration",
+    "d43": "marking_deterioration",  # RDD: white line blur
+    "d44": "marking_deterioration",  # RDD: cross walk blur
 }
 
 
