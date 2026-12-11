@@ -7,7 +7,7 @@ detections plus an optional annotated JPEG.
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, List, Optional
 
 import httpx
 
@@ -54,4 +54,46 @@ class InferenceClient:
                 pass
             status = 422 if resp.status_code == 422 else 502
             raise UpstreamError(f"AI inference failed ({resp.status_code}): {detail}", status_code=status)
+        return resp.json()
+
+    async def compare(
+        self,
+        baseline_image_url: str,
+        current_image_url: str,
+        *,
+        baseline_boxes: Optional[List[Dict[str, Any]]] = None,
+        method: str = "auto",
+    ) -> Dict[str, Any]:
+        if not self.is_configured:
+            raise UpstreamError("AI inference service is not configured", status_code=503)
+        headers = {}
+        if self.settings.ai_inference_api_key:
+            headers["X-API-Key"] = self.settings.ai_inference_api_key
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.ai_inference_timeout_seconds) as client:
+                resp = await client.post(
+                    f"{self.base_url}/v1/compare",
+                    json={
+                        "baseline_image_url": baseline_image_url,
+                        "current_image_url": current_image_url,
+                        "baseline_boxes": baseline_boxes or [],
+                        "method": method,
+                    },
+                    headers=headers,
+                )
+        except httpx.TimeoutException as exc:
+            raise UpstreamError("Image alignment service timed out", status_code=504) from exc
+        except httpx.HTTPError as exc:
+            raise UpstreamError(
+                f"Image alignment service unreachable: {exc.__class__.__name__}", status_code=502
+            ) from exc
+
+        if resp.status_code >= 400:
+            detail = resp.text
+            try:
+                detail = resp.json().get("detail") or detail
+            except Exception:
+                pass
+            status = 422 if resp.status_code == 422 else 502
+            raise UpstreamError(f"Image alignment failed ({resp.status_code}): {detail}", status_code=status)
         return resp.json()

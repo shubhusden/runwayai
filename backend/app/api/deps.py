@@ -13,8 +13,10 @@ from app.core.security import AuthenticatedUser, verify_supabase_jwt
 from app.integrations.inference_client import InferenceClient
 from app.integrations.supabase_client import SupabaseGateway
 from app.services.analysis_service import AnalysisService
+from app.services.comparison_service import ComparisonService
 from app.services.defect_service import DefectHistoryService
 from app.services.inspection_service import InspectionService
+from app.services.report_service import ReportService
 from app.services.review_service import ReviewService
 from app.services.severity_service import SeverityService
 
@@ -86,3 +88,18 @@ def get_severity_service(gateway: SupabaseGateway = Depends(get_supabase_gateway
 
 def get_defect_service(gateway: SupabaseGateway = Depends(get_supabase_gateway)) -> DefectHistoryService:
     return DefectHistoryService(gateway=gateway)
+
+
+def get_comparison_service(
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+    inference: InferenceClient = Depends(get_inference_client),
+    settings: Settings = Depends(get_settings),
+) -> ComparisonService:
+    return ComparisonService(gateway=gateway, inference=inference, settings=settings)
+
+
+def get_report_service(
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+    settings: Settings = Depends(get_settings),
+) -> ReportService:
+    return ReportService(gateway=gateway, settings=settings)

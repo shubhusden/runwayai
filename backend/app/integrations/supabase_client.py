@@ -612,6 +612,115 @@ class SupabaseGateway:
         )
 
     # ------------------------------------------------------------------
+    # Historical Comparisons & Reports (Phase 8)
+    # ------------------------------------------------------------------
+    async def list_comparisons(
+        self, user_token: str, *, inspection_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        params: List[tuple[str, str]] = [
+            ("select", "id,previous_inspection_id,current_inspection_id,comparison_results,created_by,created_at"),
+            ("order", "created_at.desc"),
+        ]
+        if inspection_id:
+            params.append(("or", f"(previous_inspection_id.eq.{inspection_id},current_inspection_id.eq.{inspection_id})"))
+        url = f"{self.base_url}/rest/v1/inspection_comparisons"
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(url, headers=self._rest_headers(user_token), params=params)
+        if resp.status_code >= 400:
+            raise UpstreamError(f"Supabase error ({resp.status_code}): {resp.text}", status_code=resp.status_code)
+        return resp.json()
+
+    async def get_comparison(self, comparison_id: str, user_token: str) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "GET",
+            "/rest/v1/inspection_comparisons",
+            headers=self._rest_headers(user_token),
+            params={
+                "id": f"eq.{comparison_id}",
+                "select": "id,previous_inspection_id,current_inspection_id,comparison_results,created_by,created_at",
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    async def upsert_comparison(self, row: Dict[str, Any], user_token: str) -> Dict[str, Any]:
+        rows = await self._request(
+            "POST",
+            "/rest/v1/inspection_comparisons",
+            headers=self._rest_headers(user_token, prefer="return=representation,resolution=merge-duplicates"),
+            params={
+                "on_conflict": "previous_inspection_id,current_inspection_id",
+                "select": "id,previous_inspection_id,current_inspection_id,comparison_results,created_by,created_at",
+            },
+            json_body=row,
+        )
+        return rows[0]
+
+    async def delete_comparison(self, comparison_id: str, user_token: str) -> None:
+        await self._request(
+            "DELETE",
+            "/rest/v1/inspection_comparisons",
+            headers=self._rest_headers(user_token),
+            params={"id": f"eq.{comparison_id}"},
+        )
+
+    async def list_reports(
+        self, user_token: str, *, inspection_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        params: List[tuple[str, str]] = [
+            (
+                "select",
+                "id,inspection_id,report_storage_path,generated_by,generated_at,"
+                "inspections(id,user_id,inspection_date,runway_section,status,"
+                "airports(airport_name,airport_code),runways(runway_identifier))",
+            ),
+            ("order", "generated_at.desc"),
+        ]
+        if inspection_id:
+            params.append(("inspection_id", f"eq.{inspection_id}"))
+        url = f"{self.base_url}/rest/v1/reports"
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(url, headers=self._rest_headers(user_token), params=params)
+        if resp.status_code >= 400:
+            raise UpstreamError(f"Supabase error ({resp.status_code}): {resp.text}", status_code=resp.status_code)
+        return resp.json()
+
+    async def get_report(self, report_id: str, user_token: str) -> Optional[Dict[str, Any]]:
+        rows = await self._request(
+            "GET",
+            "/rest/v1/reports",
+            headers=self._rest_headers(user_token),
+            params={
+                "id": f"eq.{report_id}",
+                "select": (
+                    "id,inspection_id,report_storage_path,generated_by,generated_at,"
+                    "inspections(id,user_id,inspection_date,runway_section,status,"
+                    "airports(airport_name,airport_code),runways(runway_identifier))"
+                ),
+                "limit": "1",
+            },
+        )
+        return rows[0] if rows else None
+
+    async def insert_report(self, row: Dict[str, Any], user_token: str) -> Dict[str, Any]:
+        rows = await self._request(
+            "POST",
+            "/rest/v1/reports",
+            headers=self._rest_headers(user_token, prefer="return=representation"),
+            params={"select": "id,inspection_id,report_storage_path,generated_by,generated_at"},
+            json_body=row,
+        )
+        return rows[0]
+
+    async def delete_report(self, report_id: str, user_token: str) -> None:
+        await self._request(
+            "DELETE",
+            "/rest/v1/reports",
+            headers=self._rest_headers(user_token),
+            params={"id": f"eq.{report_id}"},
+        )
+
+    # ------------------------------------------------------------------
     # Severity criteria (Phase 5, admin managed per airport)
     # ------------------------------------------------------------------
     async def get_severity_criteria(self, airport_id: str, user_token: str) -> Optional[Dict[str, Any]]:

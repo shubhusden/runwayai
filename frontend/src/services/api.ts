@@ -10,8 +10,10 @@ import type {
   ImageAnalysis,
   ImageSignedUrls,
   Inspection,
+  InspectionComparison,
   InspectionDetail,
   InspectionImage,
+  InspectionReport,
   ManualDefectInput,
   Profile,
   QualitySummary,
@@ -310,4 +312,42 @@ export const api = {
     const qs = params.toString()
     return apiRequest<SeveritySummary>(`/severity/summary${qs ? `?${qs}` : ''}`)
   },
+
+  // Phase 8: historical comparisons & ReportLab PDF reports
+  listComparisons: (inspectionId?: string) =>
+    apiRequest<InspectionComparison[]>(
+      `/comparisons${inspectionId ? `?inspection_id=${inspectionId}` : ''}`,
+    ),
+
+  createComparison: (payload: {
+    previous_inspection_id: string
+    current_inspection_id: string
+    previous_image_id?: string
+    current_image_id?: string
+    method?: 'auto' | 'orb' | 'akaze'
+  }) =>
+    apiRequest<InspectionComparison>('/comparisons', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteComparison: (comparisonId: string) =>
+    apiRequest<void>(`/comparisons/${comparisonId}`, { method: 'DELETE' }),
+
+  listReports: (inspectionId?: string) =>
+    apiRequest<InspectionReport[]>(
+      `/reports${inspectionId ? `?inspection_id=${inspectionId}` : ''}`,
+    ),
+
+  generateReport: (inspectionId: string) =>
+    apiRequest<InspectionReport>('/reports', {
+      method: 'POST',
+      body: JSON.stringify({ inspection_id: inspectionId }),
+    }),
+
+  refreshReportDownload: (reportId: string) =>
+    apiRequest<InspectionReport>(`/reports/${reportId}/download`),
+
+  deleteReport: (reportId: string) =>
+    apiRequest<void>(`/reports/${reportId}`, { method: 'DELETE' }),
 }

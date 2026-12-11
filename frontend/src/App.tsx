@@ -4,12 +4,13 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider, useAuth } from './hooks/useAuth'
 import { AppShell } from './layouts/AppShell'
 import { AuthPage } from './pages/AuthPage'
+import { ComparisonsPage } from './pages/ComparisonsPage'
 import { DefectAnalysisPage } from './pages/DefectAnalysisPage'
 import { InspectionDetailPage } from './pages/InspectionDetailPage'
 import { InspectionHistoryPage } from './pages/InspectionHistoryPage'
-import { MilestonePlaceholderPage } from './pages/MilestonePlaceholderPage'
 import { NewInspectionPage } from './pages/NewInspectionPage'
 import { OverviewPage } from './pages/OverviewPage'
+import { ReportsPage } from './pages/ReportsPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
 import { RunwayMonitoringPage } from './pages/RunwayMonitoringPage'
 import { SettingsPage } from './pages/SettingsPage'
@@ -55,36 +56,8 @@ export function App() {
             <Route path="/analysis/:inspectionId" element={<DefectAnalysisPage />} />
             <Route path="/severity" element={<SeverityDashboardPage />} />
             <Route path="/monitoring" element={<RunwayMonitoringPage />} />
-            <Route
-              path="/comparisons"
-              element={
-                <MilestonePlaceholderPage
-                  title="Historical Inspection Comparison"
-                  phase="Phase 8"
-                  description="Compare inspections of the same runway section across different dates while accounting for camera perspective, alignment quality, and lighting variation."
-                  deliverables={[
-                    'ORB / AKAZE + RANSAC homography alignment verification',
-                    'Side-by-side baseline vs. current image comparison',
-                    'Dimension deltas & recurring defect uncertainty reporting',
-                  ]}
-                />
-              }
-            />
-            <Route
-              path="/reports"
-              element={
-                <MilestonePlaceholderPage
-                  title="Automated PDF Reports"
-                  phase="Phase 8"
-                  description="Generate aviation-styled inspection PDF reports via Python ReportLab and persist them in private Supabase Storage."
-                  deliverables={[
-                    'ReportLab PDF builder with original & annotated imagery',
-                    'Defect counts, confidence scores, and preliminary severity summary',
-                    'Signed URL download archive in inspection-reports bucket',
-                  ]}
-                />
-              }
-            />
+            <Route path="/comparisons" element={<ComparisonsPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
             <Route path="/settings" element={<SettingsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

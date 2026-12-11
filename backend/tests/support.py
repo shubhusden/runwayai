@@ -42,6 +42,8 @@ class InMemorySupabaseGateway:
         self.defects: Dict[str, Dict[str, Any]] = {}
         self.uploaded_objects: Dict[tuple[str, str], bytes] = {}
         self.severity_criteria: Dict[str, Dict[str, Any]] = {}
+        self.comparisons: Dict[str, Dict[str, Any]] = {}
+        self.reports: Dict[str, Dict[str, Any]] = {}
         self.defect_updates = 0
 
     async def get_profile(self, user_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
@@ -440,8 +442,73 @@ class InMemorySupabaseGateway:
             },
         }
 
-    async def list_reports_for_inspection(self, _inspection_id: str, _user_token: str) -> List[Dict[str, Any]]:
-        return []
+    async def list_reports_for_inspection(self, inspection_id: str, _user_token: str) -> List[Dict[str, Any]]:
+        return [r for r in self.reports.values() if r["inspection_id"] == inspection_id]
+
+    async def list_comparisons(
+        self, _user_token: str, *, inspection_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        rows = list(self.comparisons.values())
+        if inspection_id:
+            rows = [
+                r
+                for r in rows
+                if r["previous_inspection_id"] == inspection_id
+                or r["current_inspection_id"] == inspection_id
+            ]
+        return rows
+
+    async def get_comparison(self, comparison_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
+        return self.comparisons.get(comparison_id)
+
+    async def upsert_comparison(self, row: Dict[str, Any], _user_token: str) -> Dict[str, Any]:
+        existing = next(
+            (
+                c
+                for c in self.comparisons.values()
+                if c["previous_inspection_id"] == row["previous_inspection_id"]
+                and c["current_inspection_id"] == row["current_inspection_id"]
+            ),
+            None,
+        )
+        now = datetime.now(timezone.utc).isoformat()
+        if existing:
+            existing.update({**row, "created_at": existing["created_at"]})
+            return existing
+        rec = {"id": str(uuid4()), "created_at": now, **row}
+        self.comparisons[rec["id"]] = rec
+        return rec
+
+    async def delete_comparison(self, comparison_id: str, _user_token: str) -> None:
+        self.comparisons.pop(comparison_id, None)
+
+    def _hydrate_report(self, row: Dict[str, Any]) -> Dict[str, Any]:
+        insp = self.inspections.get(row["inspection_id"])
+        return {**row, "inspections": self._hydrate_inspection(insp) if insp else {}}
+
+    async def list_reports(
+        self, _user_token: str, *, inspection_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
+        rows = [self._hydrate_report(r) for r in self.reports.values()]
+        if inspection_id:
+            rows = [r for r in rows if r["inspection_id"] == inspection_id]
+        return rows
+
+    async def get_report(self, report_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
+        row = self.reports.get(report_id)
+        return self._hydrate_report(row) if row else None
+
+    async def insert_report(self, row: Dict[str, Any], _user_token: str) -> Dict[str, Any]:
+        rec = {
+            "id": row.get("id") or str(uuid4()),
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            **row,
+        }
+        self.reports[rec["id"]] = rec
+        return rec
+
+    async def delete_report(self, report_id: str, _user_token: str) -> None:
+        self.reports.pop(report_id, None)
 
     async def upload_storage_object(
         self, bucket: str, object_path: str, content: bytes, content_type: str, _user_token: Optional[str] = None
@@ -457,10 +524,37 @@ class FakeInferenceClient:
         self.calls: List[str] = []
         self.error: Optional[Exception] = None
         self.extra_detections: List[Dict[str, Any]] = []
+        self.compare_response: Optional[Dict[str, Any]] = None
+        self.configured: bool = True
 
     @property
     def is_configured(self) -> bool:
-        return True
+        return self.configured
+
+    async def compare(
+        self,
+        _baseline_image_url: str,
+        _current_image_url: str,
+        *,
+        baseline_boxes: Optional[List[Dict[str, Any]]] = None,
+        method: str = "auto",
+    ) -> Dict[str, Any]:
+        if self.compare_response is not None:
+            return self.compare_response
+        return {
+            "method": "orb" if method == "auto" else method,
+            "alignment_status": "aligned",
+            "keypoints_baseline": 180,
+            "keypoints_current": 190,
+            "good_matches": 48,
+            "inlier_count": 32,
+            "inlier_ratio": 0.6667,
+            "reprojection_error_px": 1.2,
+            "luminance_delta": 6.5,
+            "projected_boxes": baseline_boxes or [],
+            "warnings": [],
+            "uncertainty_notice": "Geometric alignment succeeded under RANSAC.",
+        }
 
     async def detect(self, image_url: str, *, return_annotated: bool = True) -> Dict[str, Any]:
         self.calls.append(image_url)

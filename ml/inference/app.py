@@ -26,6 +26,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from runway_cv import __version__
+from runway_cv.comparison import compare_images
 from runway_cv.detectors import DetectorSettings, DetectorUnavailableError, build_detector
 from runway_cv.pipeline import run_detection
 from runway_cv.preprocessing import ImageValidationError, PreprocessConfig
@@ -40,6 +41,21 @@ log = logging.getLogger("runwayai.inference")
 class DetectRequest(BaseModel):
     image_url: str = Field(description="Short-lived signed URL of the original image")
     return_annotated: bool = False
+
+
+class BoxInput(BaseModel):
+    defect_id: str | None = None
+    x1_norm: float = Field(ge=0.0, le=1.0)
+    y1_norm: float = Field(ge=0.0, le=1.0)
+    x2_norm: float = Field(ge=0.0, le=1.0)
+    y2_norm: float = Field(ge=0.0, le=1.0)
+
+
+class CompareRequest(BaseModel):
+    baseline_image_url: str
+    current_image_url: str
+    baseline_boxes: list[BoxInput] = Field(default_factory=list)
+    method: str = Field(default="auto")
 
 
 def create_app(
@@ -134,6 +150,29 @@ def create_app(
         if len(data) > svc.max_image_bytes:
             raise HTTPException(413, "image exceeds size limit")
         return _detect(request, data, return_annotated)
+
+    @app.post("/v1/compare", dependencies=[Depends(require_key)])
+    def compare(body: CompareRequest) -> dict:
+        try:
+            baseline_bytes = fetch_image(
+                body.baseline_image_url, patterns=svc.allowed_image_hosts, allow_http=svc.allow_http_urls,
+                max_bytes=svc.max_image_bytes, timeout_s=svc.fetch_timeout_s,
+            )
+            current_bytes = fetch_image(
+                body.current_image_url, patterns=svc.allowed_image_hosts, allow_http=svc.allow_http_urls,
+                max_bytes=svc.max_image_bytes, timeout_s=svc.fetch_timeout_s,
+            )
+        except ImageFetchError as exc:
+            raise HTTPException(exc.status_code, str(exc)) from exc
+        try:
+            return compare_images(
+                baseline_bytes,
+                current_bytes,
+                baseline_boxes=[b.model_dump() for b in body.baseline_boxes],
+                method=body.method,
+            )
+        except ImageValidationError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     return app
 

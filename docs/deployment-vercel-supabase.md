@@ -14,6 +14,7 @@
    - `supabase/migrations/0004_phase4_defect_review.sql` (Phase 4: `detection_source`, review status/reviewer fields, `analysis_params`)
    - `supabase/migrations/0005_phase5_severity.sql` (Phase 5: severity score/factors/source/override columns, `severity_criteria` table with admin-only RLS)
    - `supabase/migrations/0006_phase6_rbac_and_history.sql` (Phase 6: history indexes & storage read policy aligned with inspection visibility)
+   - `supabase/migrations/0007_phase8_reports_storage.sql` (Phase 8: owner/admin upload policies on `inspection-reports` bucket)
 3. Verify in the Supabase Dashboard:
    - **Tables (`public`):** `profiles`, `airports`, `runways`, `inspections`, `inspection_images`, `defects`, `inspection_comparisons`, `reports`, `severity_criteria` (Phase 5).
    - **Row Level Security:** Enabled on all 9 tables.

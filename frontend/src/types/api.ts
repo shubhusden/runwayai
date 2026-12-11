@@ -336,3 +336,86 @@ export interface HealthStatus {
   ai_inference_configured?: boolean
   timestamp: string
 }
+
+export type AlignmentStatus = 'aligned' | 'uncertain' | 'unreliable' | 'unavailable'
+export type ProgressionStatus = 'worsened' | 'stable' | 'improved'
+
+export interface AlignmentMetrics {
+  method: string
+  alignment_status: AlignmentStatus
+  keypoints_baseline: number
+  keypoints_current: number
+  good_matches: number
+  inlier_count: number
+  inlier_ratio: number
+  reprojection_error_px?: number | null
+  luminance_delta?: number | null
+  warnings: string[]
+  uncertainty_notice: string
+}
+
+export interface MatchedDefectPair {
+  defect_category: DefectCategory
+  baseline_defect_id: string
+  current_defect_id: string
+  iou: number
+  baseline_area_ratio?: number | null
+  current_area_ratio?: number | null
+  area_delta_ratio?: number | null
+  area_delta_pct?: number | null
+  baseline_severity: string
+  current_severity: string
+  progression: ProgressionStatus
+  match_confidence: 'projected_alignment' | 'uncertain_alignment'
+}
+
+export interface CategoryDelta {
+  defect_category: DefectCategory
+  baseline_count: number
+  current_count: number
+  count_delta: number
+  baseline_area_ratio_sum: number
+  current_area_ratio_sum: number
+  area_ratio_delta: number
+}
+
+export interface InspectionComparison {
+  id: string
+  previous_inspection_id: string
+  current_inspection_id: string
+  created_by?: string | null
+  created_at?: string | null
+  previous_inspection_date?: string | null
+  current_inspection_date?: string | null
+  airport_name?: string | null
+  airport_code?: string | null
+  runway_identifier?: string | null
+  previous_section?: string | null
+  current_section?: string | null
+  previous_image_id?: string | null
+  current_image_id?: string | null
+  previous_signed_url?: string | null
+  current_signed_url?: string | null
+  alignment: AlignmentMetrics
+  matched_pairs: MatchedDefectPair[]
+  unmatched_baseline_count: number
+  unmatched_current_count: number
+  category_deltas: CategoryDelta[]
+  summary_notes: string[]
+}
+
+export interface InspectionReport {
+  id: string
+  inspection_id: string
+  report_storage_path: string
+  generated_by?: string | null
+  generated_at?: string | null
+  download_signed_url?: string | null
+  expires_in?: number | null
+  inspection_date?: string | null
+  airport_name?: string | null
+  airport_code?: string | null
+  runway_identifier?: string | null
+  runway_section?: string | null
+  includes_demo: boolean
+}
