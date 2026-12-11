@@ -15,6 +15,7 @@ export interface Airport {
   airport_name: string
   airport_code?: string | null
   location?: string | null
+  created_by?: string | null
   created_at?: string | null
 }
 
@@ -271,7 +272,35 @@ export interface InspectionImage {
   analysis_params?: Record<string, unknown> | null
   original_signed_url?: string | null
   annotated_signed_url?: string | null
+  signed_url_expires_at?: string | null
   defects?: Defect[]
+}
+
+export interface ImageSignedUrls {
+  inspection_id: string
+  image_id: string
+  original_signed_url?: string | null
+  annotated_signed_url?: string | null
+  expires_in: number
+  expires_at: string
+}
+
+export interface DefectHistoryItem extends Defect {
+  inspection_id: string
+  inspection_date?: string | null
+  airport_id?: string | null
+  airport_name?: string | null
+  airport_code?: string | null
+  runway_id?: string | null
+  runway_identifier?: string | null
+  runway_section?: string | null
+}
+
+export interface DefectHistoryPage {
+  total: number
+  limit: number
+  offset: number
+  items: DefectHistoryItem[]
 }
 
 export interface Inspection {
@@ -287,6 +316,8 @@ export interface Inspection {
   notes?: string | null
   status: InspectionStatus
   image_count: number
+  defect_count?: number
+  critical_high_count?: number
   created_at?: string | null
   updated_at?: string | null
 }

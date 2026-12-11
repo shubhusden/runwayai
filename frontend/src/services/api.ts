@@ -2,9 +2,13 @@ import { supabase } from './supabase'
 import type {
   Airport,
   Defect,
+  DefectCategory,
+  DefectHistoryPage,
+  DetectionSource,
   EffectiveCriteria,
   HealthStatus,
   ImageAnalysis,
+  ImageSignedUrls,
   Inspection,
   InspectionDetail,
   InspectionImage,
@@ -14,9 +18,11 @@ import type {
   ReassessResult,
   ReviewStatus,
   Runway,
+  Severity,
   SeverityCriteria,
   SeverityLevel,
   SeveritySummary,
+  UserRole,
 } from '../types/api'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '/api/v1').replace(/\/$/, '')
@@ -77,6 +83,12 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ full_name: fullName }),
     }),
+  listUsers: () => apiRequest<Profile[]>('/auth/users'),
+  updateUserRole: (userId: string, role: UserRole) =>
+    apiRequest<Profile>(`/auth/users/${userId}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    }),
 
   listAirports: () => apiRequest<Airport[]>('/airports'),
   createAirport: (payload: { airport_name: string; airport_code?: string; location?: string }) =>
@@ -84,6 +96,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updateAirport: (
+    airportId: string,
+    payload: { airport_name?: string; airport_code?: string; location?: string },
+  ) =>
+    apiRequest<Airport>(`/airports/${airportId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteAirport: (airportId: string) =>
+    apiRequest<void>(`/airports/${airportId}`, { method: 'DELETE' }),
 
   listRunways: (airportId: string) => apiRequest<Runway[]>(`/airports/${airportId}/runways`),
   createRunway: (
@@ -94,22 +116,39 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updateRunway: (
+    airportId: string,
+    runwayId: string,
+    payload: { runway_identifier?: string; runway_length?: number; runway_width?: number },
+  ) =>
+    apiRequest<Runway>(`/airports/${airportId}/runways/${runwayId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteRunway: (airportId: string, runwayId: string) =>
+    apiRequest<void>(`/airports/${airportId}/runways/${runwayId}`, { method: 'DELETE' }),
 
   listInspections: (filters?: {
     search?: string
+    mine_only?: boolean
     airport_id?: string
     runway_id?: string
     status?: string
     date_from?: string
     date_to?: string
+    limit?: number
+    offset?: number
   }) => {
     const params = new URLSearchParams()
     if (filters?.search) params.set('search', filters.search)
+    if (filters?.mine_only) params.set('mine_only', 'true')
     if (filters?.airport_id) params.set('airport_id', filters.airport_id)
     if (filters?.runway_id) params.set('runway_id', filters.runway_id)
     if (filters?.status) params.set('status', filters.status)
     if (filters?.date_from) params.set('date_from', filters.date_from)
     if (filters?.date_to) params.set('date_to', filters.date_to)
+    if (filters?.limit !== undefined) params.set('limit', String(filters.limit))
+    if (filters?.offset !== undefined) params.set('offset', String(filters.offset))
     const qs = params.toString()
     return apiRequest<Inspection[]>(`/inspections${qs ? `?${qs}` : ''}`)
   },
@@ -169,6 +208,42 @@ export const api = {
     apiRequest<void>(`/inspections/${inspectionId}/images/${imageId}`, {
       method: 'DELETE',
     }),
+
+  refreshImageSignedUrls: (inspectionId: string, imageId: string) =>
+    apiRequest<ImageSignedUrls>(`/inspections/${inspectionId}/images/${imageId}/signed-urls`, {
+      method: 'POST',
+    }),
+
+  listDefects: (filters?: {
+    inspection_id?: string
+    airport_id?: string
+    runway_id?: string
+    defect_category?: DefectCategory
+    severity?: Severity
+    review_status?: ReviewStatus
+    detection_source?: DetectionSource
+    date_from?: string
+    date_to?: string
+    include_demo?: boolean
+    limit?: number
+    offset?: number
+  }) => {
+    const params = new URLSearchParams()
+    if (filters?.inspection_id) params.set('inspection_id', filters.inspection_id)
+    if (filters?.airport_id) params.set('airport_id', filters.airport_id)
+    if (filters?.runway_id) params.set('runway_id', filters.runway_id)
+    if (filters?.defect_category) params.set('defect_category', filters.defect_category)
+    if (filters?.severity) params.set('severity', filters.severity)
+    if (filters?.review_status) params.set('review_status', filters.review_status)
+    if (filters?.detection_source) params.set('detection_source', filters.detection_source)
+    if (filters?.date_from) params.set('date_from', filters.date_from)
+    if (filters?.date_to) params.set('date_to', filters.date_to)
+    if (filters?.include_demo) params.set('include_demo', 'true')
+    if (filters?.limit !== undefined) params.set('limit', String(filters.limit))
+    if (filters?.offset !== undefined) params.set('offset', String(filters.offset))
+    const qs = params.toString()
+    return apiRequest<DefectHistoryPage>(`/defects${qs ? `?${qs}` : ''}`)
+  },
 
   // Phase 4: review of detections (field false-positive / false-negative analysis)
   reviewDefect: (inspectionId: string, defectId: string, reviewStatus: ReviewStatus, reviewNote?: string) =>

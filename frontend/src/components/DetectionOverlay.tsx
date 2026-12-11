@@ -12,11 +12,13 @@ export function DetectionOverlay({
   alt,
   defects,
   mode,
+  onImageError,
 }: {
   imageUrl: string
   alt: string
   defects: Defect[]
   mode?: InferenceMode | null
+  onImageError?: () => void
 }) {
   const [active, setActive] = useState<string | null>(null)
   const isDemo = mode === 'demo' || defects.some((d) => d.is_demo)
@@ -25,7 +27,7 @@ export function DetectionOverlay({
     <div className="space-y-2">
       {isDemo && <DemoBanner />}
       <div className="relative w-full overflow-hidden rounded-md bg-black">
-        <img src={imageUrl} alt={alt} className="block h-auto w-full" />
+        <img src={imageUrl} alt={alt} onError={onImageError} className="block h-auto w-full" />
         <svg
           className="pointer-events-none absolute inset-0 h-full w-full"
           viewBox="0 0 1 1"

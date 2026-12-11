@@ -27,6 +27,37 @@ export function InspectionDetailPage() {
   const [queuedFiles, setQueuedFiles] = useState<QueuedImageFile[]>([])
   const [uploading, setUploading] = useState(false)
   const [analyzingIds, setAnalyzingIds] = useState<Set<string>>(new Set())
+  const [refreshedIds, setRefreshedIds] = useState<Set<string>>(new Set())
+
+  const refreshSignedUrls = useCallback(
+    async (imageId: string) => {
+      if (!inspectionId || refreshedIds.has(imageId)) return
+      setRefreshedIds((prev) => new Set(prev).add(imageId))
+      try {
+        const fresh = await api.refreshImageSignedUrls(inspectionId, imageId)
+        setInspection((prev) =>
+          prev
+            ? {
+                ...prev,
+                images: prev.images.map((img) =>
+                  img.id === imageId
+                    ? {
+                        ...img,
+                        original_signed_url: fresh.original_signed_url ?? img.original_signed_url,
+                        annotated_signed_url: fresh.annotated_signed_url ?? img.annotated_signed_url,
+                        signed_url_expires_at: fresh.expires_at,
+                      }
+                    : img,
+                ),
+              }
+            : prev,
+        )
+      } catch {
+        // leave current URL as-is
+      }
+    },
+    [inspectionId, refreshedIds],
+  )
 
   const loadInspection = useCallback(async () => {
     if (!inspectionId) return
@@ -285,12 +316,14 @@ export function InspectionDetailPage() {
                         alt={img.original_filename}
                         defects={img.defects ?? []}
                         mode={img.inference_mode}
+                        onImageError={() => refreshSignedUrls(img.id)}
                       />
                     </div>
                   ) : img.original_signed_url ? (
                     <img
                       src={img.original_signed_url}
                       alt={img.original_filename}
+                      onError={() => refreshSignedUrls(img.id)}
                       className="h-44 w-full object-cover"
                     />
                   ) : (

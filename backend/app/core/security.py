@@ -10,7 +10,22 @@ import jwt
 from jwt import InvalidTokenError, PyJWKClient
 
 from app.core.config import Settings
-from app.core.exceptions import AuthenticationError
+from app.core.exceptions import AuthenticationError, AuthorizationError
+
+VALID_ROLES = frozenset({"admin", "inspector", "researcher", "viewer"})
+WRITER_ROLES = frozenset({"admin", "inspector", "researcher"})
+
+
+def require_writer(user: "AuthenticatedUser", detail: str = "Viewer accounts have read-only access") -> None:
+    """Enforce that the caller holds a non-viewer writer role."""
+    if user.role not in WRITER_ROLES:
+        raise AuthorizationError(detail)
+
+
+def require_admin(user: "AuthenticatedUser", detail: str = "Admin privileges required") -> None:
+    """Enforce that the caller holds the admin role."""
+    if user.role != "admin":
+        raise AuthorizationError(detail)
 
 
 @dataclass(frozen=True)

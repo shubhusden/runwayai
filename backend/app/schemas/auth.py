@@ -21,3 +21,7 @@ class ProfileOut(BaseModel):
 
 class ProfileUpdate(BaseModel):
     full_name: str = Field(..., min_length=1, max_length=120)
+
+
+class UserRoleUpdate(BaseModel):
+    role: UserRole

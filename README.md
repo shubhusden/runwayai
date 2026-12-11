@@ -32,7 +32,7 @@ RunwayAI is a cloud-native, AI-powered airport runway inspection platform built 
 ## Local Development (Without Docker)
 
 1. Copy `.env.example` to `.env` (for backend) and `frontend/.env.local` (for Vite `VITE_*` variables), then fill in your Supabase project keys.
-2. Apply `supabase/migrations/0001_initial_schema.sql` and `supabase/migrations/0002_rls_and_storage.sql` to your Supabase project.
+2. Apply `supabase/migrations/0001_initial_schema.sql` through `0006_phase6_rbac_and_history.sql` to your Supabase project.
 3. **Run FastAPI backend:**
    ```powershell
    cd backend
@@ -52,7 +52,7 @@ RunwayAI is a cloud-native, AI-powered airport runway inspection platform built 
 
 ## Development Status
 
-Current milestone: **Phase 3 Completed — Initial AI Model Development** (pipeline ready; runs in labelled demo mode until trained weights exist)  
+Current milestone: **Phase 6 Completed — Backend & Database Integration** (Phases 3–4 run in labelled demo mode until trained YOLO weights exist)  
 See [docs/phase-tracker.md](docs/phase-tracker.md) for the 10-phase roadmap.
 
 ---

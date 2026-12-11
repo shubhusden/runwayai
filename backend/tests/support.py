@@ -47,13 +47,26 @@ class InMemorySupabaseGateway:
     async def get_profile(self, user_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
         return self.profiles.get(user_id)
 
+    async def list_profiles(self, _user_token: str) -> List[Dict[str, Any]]:
+        return list(self.profiles.values())
+
     async def update_profile(self, user_id: str, full_name: str, _user_token: str) -> Dict[str, Any]:
         profile = self.profiles[user_id]
         profile["full_name"] = full_name
         return profile
 
+    async def update_profile_role(self, user_id: str, role: str, _user_token: str) -> Optional[Dict[str, Any]]:
+        profile = self.profiles.get(user_id)
+        if not profile:
+            return None
+        profile["role"] = role
+        return profile
+
     async def list_airports(self, _user_token: str) -> List[Dict[str, Any]]:
         return list(self.airports.values())
+
+    async def get_airport(self, airport_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
+        return self.airports.get(airport_id)
 
     async def find_airport_by_name(self, airport_name: str, _user_token: str) -> Optional[Dict[str, Any]]:
         target = airport_name.strip().lower()
@@ -68,8 +81,28 @@ class InMemorySupabaseGateway:
         self.airports[row["id"]] = row
         return row
 
+    async def update_airport(
+        self, airport_id: str, payload: Dict[str, Any], _user_token: str
+    ) -> Optional[Dict[str, Any]]:
+        row = self.airports.get(airport_id)
+        if not row:
+            return None
+        row.update(payload)
+        return row
+
+    async def delete_airport(self, airport_id: str, _user_token: str) -> None:
+        self.airports.pop(airport_id, None)
+        for rw_id in [k for k, v in self.runways.items() if v["airport_id"] == airport_id]:
+            self.runways.pop(rw_id, None)
+
     async def list_runways(self, airport_id: str, _user_token: str) -> List[Dict[str, Any]]:
         return [r for r in self.runways.values() if r["airport_id"] == airport_id]
+
+    async def get_runway(self, airport_id: str, runway_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
+        row = self.runways.get(runway_id)
+        if not row or row["airport_id"] != airport_id:
+            return None
+        return row
 
     async def find_runway(
         self, airport_id: str, runway_identifier: str, _user_token: str
@@ -93,6 +126,20 @@ class InMemorySupabaseGateway:
         self.runways[row["id"]] = row
         return row
 
+    async def update_runway(
+        self, airport_id: str, runway_id: str, payload: Dict[str, Any], _user_token: str
+    ) -> Optional[Dict[str, Any]]:
+        row = await self.get_runway(airport_id, runway_id, _user_token)
+        if not row:
+            return None
+        row.update(payload)
+        return row
+
+    async def delete_runway(self, airport_id: str, runway_id: str, _user_token: str) -> None:
+        row = await self.get_runway(airport_id, runway_id, _user_token)
+        if row:
+            self.runways.pop(runway_id, None)
+
     def _hydrate_inspection(self, row: Dict[str, Any]) -> Dict[str, Any]:
         airport = self.airports.get(row["airport_id"])
         runway = self.runways.get(row["runway_id"])
@@ -109,13 +156,18 @@ class InMemorySupabaseGateway:
         self,
         _user_token: str,
         *,
+        user_id: Optional[str] = None,
         airport_id: Optional[str] = None,
         runway_id: Optional[str] = None,
         status: Optional[str] = None,
         date_from: Optional[str] = None,
         date_to: Optional[str] = None,
+        limit: Optional[int] = None,
+        offset: int = 0,
     ) -> List[Dict[str, Any]]:
         rows = [self._hydrate_inspection(r) for r in self.inspections.values()]
+        if user_id:
+            rows = [r for r in rows if r["user_id"] == user_id]
         if airport_id:
             rows = [r for r in rows if r["airport_id"] == airport_id]
         if runway_id:
@@ -126,6 +178,11 @@ class InMemorySupabaseGateway:
             rows = [r for r in rows if r["inspection_date"] >= date_from]
         if date_to:
             rows = [r for r in rows if r["inspection_date"] <= date_to]
+        rows.sort(key=lambda r: (r["inspection_date"], r.get("created_at") or ""), reverse=True)
+        if limit is not None:
+            return rows[offset : offset + limit]
+        if offset:
+            return rows[offset:]
         return rows
 
     async def get_inspection(self, inspection_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
@@ -301,6 +358,90 @@ class InMemorySupabaseGateway:
 
     async def delete_severity_criteria(self, airport_id: str, _user_token: str) -> None:
         self.severity_criteria.pop(airport_id, None)
+
+    async def list_defect_history(
+        self,
+        _user_token: str,
+        *,
+        inspection_id: Optional[str] = None,
+        airport_id: Optional[str] = None,
+        runway_id: Optional[str] = None,
+        defect_category: Optional[str] = None,
+        severity: Optional[str] = None,
+        review_status: Optional[str] = None,
+        detection_source: Optional[str] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
+        include_demo: bool = False,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[List[Dict[str, Any]], int]:
+        rows: List[Dict[str, Any]] = []
+        for d in self.defects.values():
+            insp = self.inspections.get(d["inspection_id"])
+            if not insp:
+                continue
+            if inspection_id and d["inspection_id"] != inspection_id:
+                continue
+            if airport_id and insp["airport_id"] != airport_id:
+                continue
+            if runway_id and insp["runway_id"] != runway_id:
+                continue
+            if defect_category and d.get("defect_category") != defect_category:
+                continue
+            if severity and d.get("severity") != severity:
+                continue
+            if review_status and d.get("review_status") != review_status:
+                continue
+            if detection_source:
+                if d.get("detection_source") != detection_source:
+                    continue
+            elif not include_demo and d.get("detection_source") == "demo":
+                continue
+            if date_from and insp["inspection_date"] < date_from:
+                continue
+            if date_to and insp["inspection_date"] > date_to:
+                continue
+            rows.append(
+                {
+                    **d,
+                    "inspections": {
+                        "id": insp["id"],
+                        "inspection_date": insp["inspection_date"],
+                        "runway_section": insp["runway_section"],
+                        "airport_id": insp["airport_id"],
+                        "runway_id": insp["runway_id"],
+                        "airports": self.airports.get(insp["airport_id"]),
+                        "runways": self.runways.get(insp["runway_id"]),
+                    },
+                }
+            )
+        rows.sort(key=lambda r: (r.get("created_at") or "", r["id"]), reverse=True)
+        total = len(rows)
+        return rows[offset : offset + limit], total
+
+    async def get_defect_with_context(self, defect_id: str, _user_token: str) -> Optional[Dict[str, Any]]:
+        d = self.defects.get(defect_id)
+        if not d:
+            return None
+        insp = self.inspections.get(d["inspection_id"])
+        if not insp:
+            return None
+        return {
+            **d,
+            "inspections": {
+                "id": insp["id"],
+                "inspection_date": insp["inspection_date"],
+                "runway_section": insp["runway_section"],
+                "airport_id": insp["airport_id"],
+                "runway_id": insp["runway_id"],
+                "airports": self.airports.get(insp["airport_id"]),
+                "runways": self.runways.get(insp["runway_id"]),
+            },
+        }
+
+    async def list_reports_for_inspection(self, _inspection_id: str, _user_token: str) -> List[Dict[str, Any]]:
+        return []
 
     async def upload_storage_object(
         self, bucket: str, object_path: str, content: bytes, content_type: str, _user_token: Optional[str] = None

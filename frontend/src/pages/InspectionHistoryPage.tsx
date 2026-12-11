@@ -15,6 +15,7 @@ export function InspectionHistoryPage() {
   const [error, setError] = useState<string | null>(null)
 
   const [search, setSearch] = useState('')
+  const [mineOnly, setMineOnly] = useState(false)
   const [airportId, setAirportId] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [dateFrom, setDateFrom] = useState('')
@@ -27,6 +28,7 @@ export function InspectionHistoryPage() {
       const [rows, apts] = await Promise.all([
         api.listInspections({
           search: search || undefined,
+          mine_only: mineOnly || undefined,
           airport_id: airportId || undefined,
           status: statusFilter || undefined,
           date_from: dateFrom || undefined,
@@ -41,7 +43,7 @@ export function InspectionHistoryPage() {
     } finally {
       setLoading(false)
     }
-  }, [search, airportId, statusFilter, dateFrom, dateTo])
+  }, [search, mineOnly, airportId, statusFilter, dateFrom, dateTo])
 
   useEffect(() => {
     loadData()
@@ -132,6 +134,16 @@ export function InspectionHistoryPage() {
             className="w-full rounded-lg border border-slate-700 bg-[#070D19] px-2 py-2 font-mono text-xs text-slate-100 focus:border-sky-500 focus:outline-none"
           />
         </div>
+
+        <label className="inline-flex items-center gap-2 text-xs text-slate-300 lg:col-span-5">
+          <input
+            type="checkbox"
+            checked={mineOnly}
+            onChange={(e) => setMineOnly(e.target.checked)}
+            className="rounded border-slate-600 bg-[#070D19] text-sky-500"
+          />
+          Show only inspections I created
+        </label>
       </div>
 
       {error && (
@@ -157,6 +169,7 @@ export function InspectionHistoryPage() {
                   <th className="px-4 py-3 font-medium">Runway</th>
                   <th className="px-4 py-3 font-medium">Section</th>
                   <th className="px-4 py-3 font-medium">Images</th>
+                  <th className="px-4 py-3 font-medium">Defects</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 text-right font-medium">Actions</th>
                 </tr>
@@ -180,6 +193,14 @@ export function InspectionHistoryPage() {
                       </td>
                       <td className="px-4 py-3 text-slate-300">{item.runway_section}</td>
                       <td className="px-4 py-3 font-mono text-slate-300">{item.image_count}</td>
+                      <td className="px-4 py-3 font-mono text-slate-300">
+                        {item.defect_count ?? 0}
+                        {(item.critical_high_count ?? 0) > 0 && (
+                          <span className="ml-1.5 rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] text-red-300">
+                            {item.critical_high_count} crit/high
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={item.status} />
                       </td>

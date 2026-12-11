@@ -132,3 +132,23 @@ class ImageAnalysisOut(BaseModel):
     warnings: List[str] = Field(default_factory=list)
     timing_ms: Dict[str, float] = Field(default_factory=dict)
     analysis_params: Dict[str, Any] = Field(default_factory=dict)
+
+
+class DefectHistoryItem(DefectOut):
+    """Defect row enriched with inspection/airport/runway context for persistent history queries."""
+
+    inspection_id: str
+    inspection_date: Optional[str] = None
+    airport_id: Optional[str] = None
+    airport_name: Optional[str] = None
+    airport_code: Optional[str] = None
+    runway_id: Optional[str] = None
+    runway_identifier: Optional[str] = None
+    runway_section: Optional[str] = None
+
+
+class DefectHistoryOut(BaseModel):
+    total: int
+    limit: int
+    offset: int
+    items: List[DefectHistoryItem]

@@ -16,6 +16,7 @@ from app.api.deps import (
 from app.core.security import AuthenticatedUser
 from app.schemas.detection import DefectOut, DefectReviewIn, ImageAnalysisOut, ManualDefectIn
 from app.schemas.inspection import (
+    ImageSignedUrlsOut,
     InspectionCreate,
     InspectionDetailOut,
     InspectionImageOut,
@@ -35,22 +36,28 @@ router = APIRouter(prefix="/inspections", tags=["inspections"])
 @router.get("", response_model=List[InspectionOut])
 async def list_inspections(
     search: Optional[str] = Query(default=None),
+    mine_only: bool = Query(default=False, description="Only inspections created by the current user"),
     airport_id: Optional[str] = Query(default=None),
     runway_id: Optional[str] = Query(default=None),
     status_filter: Optional[str] = Query(default=None, alias="status"),
     date_from: Optional[str] = Query(default=None),
     date_to: Optional[str] = Query(default=None),
+    limit: Optional[int] = Query(default=None, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
     user: AuthenticatedUser = Depends(get_current_user),
     service: InspectionService = Depends(get_inspection_service),
 ) -> List[InspectionOut]:
     return await service.list_inspections(
         user,
         search=search,
+        mine_only=mine_only,
         airport_id=airport_id,
         runway_id=runway_id,
         status=status_filter,
         date_from=date_from,
         date_to=date_to,
+        limit=limit,
+        offset=offset,
     )
 
 
@@ -119,6 +126,17 @@ async def delete_inspection_image(
     service: InspectionService = Depends(get_inspection_service),
 ) -> None:
     await service.delete_image(inspection_id, image_id, user)
+
+
+@router.post("/{inspection_id}/images/{image_id}/signed-urls", response_model=ImageSignedUrlsOut)
+async def refresh_inspection_image_signed_urls(
+    inspection_id: str,
+    image_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+    service: InspectionService = Depends(get_inspection_service),
+) -> ImageSignedUrlsOut:
+    """Mint fresh short-lived signed URLs for an existing inspection image."""
+    return await service.refresh_image_signed_urls(inspection_id, image_id, user)
 
 
 @router.post("/{inspection_id}/images/{image_id}/analyze", response_model=ImageAnalysisOut)

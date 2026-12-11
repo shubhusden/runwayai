@@ -2,15 +2,23 @@
 
 from __future__ import annotations
 
-from typing import List
+from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, status
 
 from app.api.deps import get_current_user, get_supabase_gateway
-from app.core.exceptions import AuthorizationError
-from app.core.security import AuthenticatedUser
+from app.core.exceptions import AuthorizationError, NotFoundError, ValidationError
+from app.core.security import AuthenticatedUser, require_admin, require_writer
 from app.integrations.supabase_client import SupabaseGateway
-from app.schemas.inspection import AirportCreate, AirportOut, RunwayCreate, RunwayOut
+from app.schemas.inspection import (
+    AirportCreate,
+    AirportDetailOut,
+    AirportOut,
+    AirportUpdate,
+    RunwayCreate,
+    RunwayOut,
+    RunwayUpdate,
+)
 
 router = APIRouter(prefix="/airports", tags=["airports"])
 
@@ -30,8 +38,7 @@ async def create_airport(
     user: AuthenticatedUser = Depends(get_current_user),
     gateway: SupabaseGateway = Depends(get_supabase_gateway),
 ) -> AirportOut:
-    if user.role == "viewer":
-        raise AuthorizationError("Viewer accounts cannot create airports")
+    require_writer(user, "Viewer accounts cannot create airports")
     row = await gateway.create_airport(
         {
             "airport_name": payload.airport_name.strip(),
@@ -42,6 +49,63 @@ async def create_airport(
         user.raw_token,
     )
     return AirportOut(**row)
+
+
+@router.get("/{airport_id}", response_model=AirportDetailOut)
+async def get_airport(
+    airport_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+) -> AirportDetailOut:
+    row = await gateway.get_airport(airport_id, user.raw_token)
+    if not row:
+        raise NotFoundError("Airport not found")
+    runways = await gateway.list_runways(airport_id, user.raw_token)
+    return AirportDetailOut(**row, runways=[RunwayOut(**r) for r in runways])
+
+
+@router.patch("/{airport_id}", response_model=AirportOut)
+async def update_airport(
+    airport_id: str,
+    payload: AirportUpdate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+) -> AirportOut:
+    require_writer(user, "Viewer accounts cannot update airports")
+    existing = await gateway.get_airport(airport_id, user.raw_token)
+    if not existing:
+        raise NotFoundError("Airport not found")
+    if existing.get("created_by") != user.user_id and user.role != "admin":
+        raise AuthorizationError("Only the airport creator or an admin can update this airport")
+
+    patch: Dict[str, Any] = {}
+    if payload.airport_name is not None:
+        patch["airport_name"] = payload.airport_name.strip()
+    if payload.airport_code is not None:
+        code = payload.airport_code.strip().upper()
+        if code and not (3 <= len(code) <= 10):
+            raise ValidationError("Airport code must be 3 to 10 characters when provided")
+        patch["airport_code"] = code or None
+    if payload.location is not None:
+        patch["location"] = payload.location.strip() or None
+
+    if not patch:
+        return AirportOut(**existing)
+    updated = await gateway.update_airport(airport_id, patch, user.raw_token)
+    return AirportOut(**(updated or existing))
+
+
+@router.delete("/{airport_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_airport(
+    airport_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+) -> None:
+    require_admin(user, "Only administrators can delete airports")
+    existing = await gateway.get_airport(airport_id, user.raw_token)
+    if not existing:
+        raise NotFoundError("Airport not found")
+    await gateway.delete_airport(airport_id, user.raw_token)
 
 
 @router.get("/{airport_id}/runways", response_model=List[RunwayOut])
@@ -61,8 +125,10 @@ async def create_runway(
     user: AuthenticatedUser = Depends(get_current_user),
     gateway: SupabaseGateway = Depends(get_supabase_gateway),
 ) -> RunwayOut:
-    if user.role == "viewer":
-        raise AuthorizationError("Viewer accounts cannot create runways")
+    require_writer(user, "Viewer accounts cannot create runways")
+    airport = await gateway.get_airport(airport_id, user.raw_token)
+    if not airport:
+        raise NotFoundError("Airport not found")
     row = await gateway.create_runway(
         {
             "airport_id": airport_id,
@@ -73,3 +139,42 @@ async def create_runway(
         user.raw_token,
     )
     return RunwayOut(**row)
+
+
+@router.patch("/{airport_id}/runways/{runway_id}", response_model=RunwayOut)
+async def update_runway(
+    airport_id: str,
+    runway_id: str,
+    payload: RunwayUpdate,
+    user: AuthenticatedUser = Depends(get_current_user),
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+) -> RunwayOut:
+    require_admin(user, "Only administrators can update runways")
+    existing = await gateway.get_runway(airport_id, runway_id, user.raw_token)
+    if not existing:
+        raise NotFoundError("Runway not found")
+    patch: Dict[str, Any] = {}
+    if payload.runway_identifier is not None:
+        patch["runway_identifier"] = payload.runway_identifier.strip().upper()
+    if payload.runway_length is not None:
+        patch["runway_length"] = payload.runway_length
+    if payload.runway_width is not None:
+        patch["runway_width"] = payload.runway_width
+    if not patch:
+        return RunwayOut(**existing)
+    updated = await gateway.update_runway(airport_id, runway_id, patch, user.raw_token)
+    return RunwayOut(**(updated or existing))
+
+
+@router.delete("/{airport_id}/runways/{runway_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_runway(
+    airport_id: str,
+    runway_id: str,
+    user: AuthenticatedUser = Depends(get_current_user),
+    gateway: SupabaseGateway = Depends(get_supabase_gateway),
+) -> None:
+    require_admin(user, "Only administrators can delete runways")
+    existing = await gateway.get_runway(airport_id, runway_id, user.raw_token)
+    if not existing:
+        raise NotFoundError("Runway not found")
+    await gateway.delete_runway(airport_id, runway_id, user.raw_token)

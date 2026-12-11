@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.exceptions import AuthorizationError, NotFoundError, ValidationError
-from app.core.security import AuthenticatedUser
+from app.core.security import AuthenticatedUser, require_admin
 from app.integrations.supabase_client import SupabaseGateway
 from app.schemas.detection import DefectOut
 from app.schemas.severity import (
@@ -114,8 +114,7 @@ class SeverityService:
     async def upsert_criteria(
         self, airport_id: str, payload: CriteriaUpsertIn, user: AuthenticatedUser
     ) -> EffectiveCriteriaOut:
-        if user.role != "admin":
-            raise AuthorizationError("Only admins can change severity criteria")
+        require_admin(user, "Only admins can change severity criteria")
         existing = await self.gateway.get_severity_criteria(airport_id, user.raw_token)
         approved = payload.approval_reference is not None
         row = {
@@ -131,8 +130,7 @@ class SeverityService:
         return await self.effective_criteria(airport_id, user)
 
     async def delete_criteria(self, airport_id: str, user: AuthenticatedUser) -> None:
-        if user.role != "admin":
-            raise AuthorizationError("Only admins can change severity criteria")
+        require_admin(user, "Only admins can change severity criteria")
         await self.gateway.delete_severity_criteria(airport_id, user.raw_token)
 
     # ------------------------------------------------------------------

@@ -109,6 +109,37 @@ export function DefectAnalysisPage() {
     }
   }, [inspectionId])
 
+  const [refreshedIds, setRefreshedIds] = useState<Set<string>>(new Set())
+  const refreshSignedUrls = useCallback(
+    async (imgId: string) => {
+      if (!inspectionId || refreshedIds.has(imgId)) return
+      setRefreshedIds((prev) => new Set(prev).add(imgId))
+      try {
+        const fresh = await api.refreshImageSignedUrls(inspectionId, imgId)
+        setInspection((prev) =>
+          prev
+            ? {
+                ...prev,
+                images: prev.images.map((img) =>
+                  img.id === imgId
+                    ? {
+                        ...img,
+                        original_signed_url: fresh.original_signed_url ?? img.original_signed_url,
+                        annotated_signed_url: fresh.annotated_signed_url ?? img.annotated_signed_url,
+                        signed_url_expires_at: fresh.expires_at,
+                      }
+                    : img,
+                ),
+              }
+            : prev,
+        )
+      } catch {
+        // leave current URL as-is
+      }
+    },
+    [inspectionId, refreshedIds],
+  )
+
   const loadQuality = useCallback(async () => {
     try {
       setQuality(
@@ -419,6 +450,7 @@ export function DefectAnalysisPage() {
                       ? image.annotated_signed_url
                       : image.original_signed_url
                   }
+                  onImageError={() => refreshSignedUrls(image.id)}
                   alt={image.original_filename}
                   defects={visible}
                   numbers={numbers}

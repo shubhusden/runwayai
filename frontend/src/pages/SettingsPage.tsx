@@ -1,16 +1,20 @@
 import React, { useEffect, useState } from 'react'
-import { CheckCircle2, Cpu, KeyRound, Save } from 'lucide-react'
+import { CheckCircle2, Cpu, KeyRound, Save, ShieldCheck } from 'lucide-react'
 
 import { RoleBadge } from '../components/StatusBadge'
 import { useAuth } from '../hooks/useAuth'
 import { api } from '../services/api'
-import type { HealthStatus } from '../types/api'
+import type { HealthStatus, Profile, UserRole } from '../types/api'
+
+const ROLES: UserRole[] = ['inspector', 'researcher', 'viewer', 'admin']
 
 export function SettingsPage() {
   const { profile, refreshProfile, updatePassword } = useAuth()
   const [fullName, setFullName] = useState(profile?.full_name ?? '')
   const [newPassword, setNewPassword] = useState('')
   const [health, setHealth] = useState<HealthStatus | null>(null)
+  const [users, setUsers] = useState<Profile[]>([])
+  const [busyUserId, setBusyUserId] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -24,6 +28,30 @@ export function SettingsPage() {
       .then(setHealth)
       .catch(() => setHealth(null))
   }, [])
+
+  useEffect(() => {
+    if (profile?.role === 'admin') {
+      api
+        .listUsers()
+        .then(setUsers)
+        .catch(() => setUsers([]))
+    }
+  }, [profile?.role])
+
+  const handleRoleChange = async (userId: string, role: UserRole) => {
+    setBusyUserId(userId)
+    setError(null)
+    setMessage(null)
+    try {
+      const updated = await api.updateUserRole(userId, role)
+      setUsers((prev) => prev.map((u) => (u.id === userId ? updated : u)))
+      setMessage(`Updated role for ${updated.email} to ${updated.role}.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update user role')
+    } finally {
+      setBusyUserId(null)
+    }
+  }
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -173,6 +201,68 @@ export function SettingsPage() {
           </div>
         </div>
       </div>
+
+      {profile?.role === 'admin' && (
+        <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+                <ShieldCheck className="h-4 w-4 text-sky-400" />
+                Operator Role Management (RBAC)
+              </h2>
+              <p className="text-xs text-slate-400">
+                Assign team roles across Supabase operator profiles.
+              </p>
+            </div>
+          </div>
+
+          {users.length === 0 ? (
+            <p className="text-xs text-slate-500">No operator profiles found.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400">
+                    <th className="pb-2 font-medium">Operator</th>
+                    <th className="pb-2 font-medium">Email</th>
+                    <th className="pb-2 font-medium">Current Role</th>
+                    <th className="pb-2 text-right font-medium">Assign Role</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {users.map((u) => {
+                    const isSelf = u.id === profile.id
+                    return (
+                      <tr key={u.id}>
+                        <td className="py-2.5 text-slate-100">{u.full_name || '—'}</td>
+                        <td className="py-2.5 font-mono text-slate-300">{u.email}</td>
+                        <td className="py-2.5">
+                          <RoleBadge role={u.role} />
+                        </td>
+                        <td className="py-2.5 text-right">
+                          <select
+                            aria-label={`Role for ${u.email}`}
+                            value={u.role}
+                            disabled={isSelf || busyUserId === u.id}
+                            onChange={(e) => handleRoleChange(u.id, e.target.value as UserRole)}
+                            className="rounded border border-slate-700 bg-[#070D19] px-2 py-1 text-xs text-slate-100 disabled:opacity-50"
+                          >
+                            {ROLES.map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

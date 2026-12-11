@@ -41,6 +41,7 @@ export function DefectCanvas({
   onDrawn,
   hideBoxes = false,
   height = 520,
+  onImageError,
 }: {
   imageUrl: string
   alt: string
@@ -56,6 +57,7 @@ export function DefectCanvas({
   /** Hide overlay boxes (e.g. when the server-annotated image already shows them). */
   hideBoxes?: boolean
   height?: number
+  onImageError?: () => void
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
@@ -232,6 +234,7 @@ export function DefectCanvas({
           alt={alt}
           draggable={false}
           onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          onError={onImageError}
           className="pointer-events-none absolute max-w-none"
           style={{ left: ox, top: oy, width: sw || undefined, height: sh || undefined, visibility: base.w ? 'visible' : 'hidden' }}
         />
