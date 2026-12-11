@@ -77,6 +77,11 @@ def create_app(
                 log.exception("INFERENCE_MODE=yolo but the model could not be loaded")
                 raise
         app.state.load_warnings = list(det_settings.load_warnings)
+        if getattr(app.state.detector, "mode", None) == "yolo":
+            try:
+                app.state.detector.warmup()
+            except Exception:
+                log.warning("YOLO warmup pass failed; continuing", exc_info=True)
         if svc.api_key is None and not svc.allow_unauthenticated:
             log.warning("INFERENCE_API_KEY is not set: all detect requests will be refused")
         log.info("Inference service ready: %s", app.state.detector.describe())

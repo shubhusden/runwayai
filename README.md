@@ -45,14 +45,14 @@ RunwayAI is a cloud-native, AI-powered airport runway inspection platform built 
    ```
 5. **Run verification checks:**
    - Backend tests: `cd backend && .\.venv\Scripts\python.exe -m pytest -v`
-   - ML dataset tests: `cd ml && ..\backend\.venv\Scripts\python.exe -m pytest -v`
-   - Frontend build: `cd frontend && npm.cmd run build`
+   - ML tests: `cd ml && .\.venv\Scripts\python.exe -m pytest -v`
+   - Frontend tests & build: `cd frontend && npm.cmd run test && npm.cmd run build`
 
 ---
 
 ## Development Status
 
-Current milestone: **Phase 8 Completed — Reporting & Historical Comparison** (Phases 3–4 run in labelled demo mode until trained YOLO weights exist)  
+Current milestone: **Phase 9 Completed — Testing & Optimization** (Phases 3–4 run in labelled demo mode until trained YOLO weights exist)  
 See [docs/phase-tracker.md](docs/phase-tracker.md) for the 10-phase roadmap.
 
 ---

@@ -30,6 +30,10 @@ class BaseDefectDetector(ABC):
         """Settings that shape the output (stored with each analysis)."""
         return self.describe()
 
+    def warmup(self) -> None:
+        """Optional warm-up pass before serving live traffic."""
+        return None
+
     @staticmethod
     def make_detection(
         image: PreprocessedImage,

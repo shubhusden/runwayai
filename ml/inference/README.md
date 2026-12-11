@@ -94,6 +94,7 @@ redirects, and stops at `MAX_UPLOAD_SIZE_MB` (default 25).
 | `YOLO_AUGMENT` | `false` | test-time augmentation (slower, sometimes more recall) |
 | `YOLO_MIN_BOX_AREA_RATIO` | `0` | drop boxes smaller than this fraction of the image |
 | `YOLO_MAX_DETECTIONS` | `100` | cap per image |
+| `YOLO_HALF` | `false` | FP16 half-precision on CUDA devices (ignored on CPU) |
 | `INFERENCE_ALLOWED_IMAGE_HOSTS` | `*.supabase.co` | comma-separated host patterns |
 | `INFERENCE_ALLOW_HTTP_URLS` | `false` | allow `http://` (local Supabase) |
 | `INFERENCE_MAX_SIDE_PX` | `4096` | downscale larger images before inference |

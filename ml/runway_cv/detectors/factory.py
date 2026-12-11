@@ -34,6 +34,7 @@ class DetectorSettings:
     augment: bool = False
     min_box_area_ratio: float = 0.0
     max_detections: int = 100
+    half: bool = False
     load_warnings: list[str] = field(default_factory=list)
 
     @classmethod
@@ -52,6 +53,7 @@ class DetectorSettings:
             augment=env("YOLO_AUGMENT", "false").strip().lower() in {"1", "true", "yes", "on"},
             min_box_area_ratio=float(env("YOLO_MIN_BOX_AREA_RATIO", "0")),
             max_detections=int(env("YOLO_MAX_DETECTIONS", "100")),
+            half=env("YOLO_HALF", "false").strip().lower() in {"1", "true", "yes", "on"},
         )
 
 
@@ -75,6 +77,7 @@ def build_detector(settings: DetectorSettings) -> BaseDefectDetector:
             augment=settings.augment,
             min_box_area_ratio=settings.min_box_area_ratio,
             max_detections=settings.max_detections,
+            half=settings.half,
         )
     except DetectorUnavailableError as exc:
         if settings.mode == "yolo":

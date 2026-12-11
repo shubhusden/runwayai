@@ -77,6 +77,7 @@ class YoloDefectDetector(BaseDefectDetector):
         augment: bool = False,
         min_box_area_ratio: float = 0.0,
         max_detections: int = 100,
+        half: bool = False,
     ):
         self.weights_path = Path(weights_path)
         meta: dict = {}
@@ -118,6 +119,7 @@ class YoloDefectDetector(BaseDefectDetector):
         self.iou_threshold = iou_threshold
         self.image_size = image_size
         self.device = device
+        self.half = bool(half) and str(device).lower() not in {"cpu", ""}
         names = model.names if isinstance(model.names, dict) else dict(enumerate(model.names))
         self.class_map: dict[int, tuple[str, str | None]] = {
             int(i): (str(n), resolve_category(str(n))) for i, n in names.items()
@@ -145,22 +147,30 @@ class YoloDefectDetector(BaseDefectDetector):
             "max_detections": self.max_detections,
             "image_size": self.image_size,
             "device": self.device,
+            "half": self.half,
         }
+
+    def warmup(self) -> None:
+        """Run one dummy pass so PyTorch/CUDA kernels are compiled before the first request."""
+        dummy = np.zeros((min(64, self.image_size), min(64, self.image_size), 3), dtype=np.uint8)
+        list(self._predict(dummy))
 
     def analysis_params(self) -> dict:
         """Settings that shape the output; stored with each analysis for reproducibility."""
         return {k: v for k, v in self.describe().items() if k not in {"classes", "unmapped_classes"}}
 
     def _predict(self, img: np.ndarray, offset: tuple[int, int] = (0, 0)):
-        results = self.model.predict(
-            img,
-            conf=self.thresholds.minimum,
-            iou=self.iou_threshold,
-            imgsz=self.image_size,
-            device=self.device,
-            augment=self.augment,
-            verbose=False,
-        )
+        kwargs = {
+            "conf": self.thresholds.minimum,
+            "iou": self.iou_threshold,
+            "imgsz": self.image_size,
+            "device": self.device,
+            "augment": self.augment,
+            "verbose": False,
+        }
+        if self.half:
+            kwargs["half"] = True
+        results = self.model.predict(img, **kwargs)
         ox, oy = offset
         for res in results:
             boxes = res.boxes
@@ -170,13 +180,45 @@ class YoloDefectDetector(BaseDefectDetector):
                 x1, y1, x2, y2 = (float(v) for v in box)
                 yield (x1 + ox, y1 + oy, x2 + ox, y2 + oy), float(conf), int(cls)
 
+    def _predict_batch(self, imgs: list[np.ndarray], offsets: list[tuple[int, int]]):
+        """Run batched Ultralytics inference across full frame + tiles when supported."""
+        if len(imgs) == 1:
+            yield from self._predict(imgs[0], offsets[0])
+            return
+        kwargs = {
+            "conf": self.thresholds.minimum,
+            "iou": self.iou_threshold,
+            "imgsz": self.image_size,
+            "device": self.device,
+            "augment": self.augment,
+            "verbose": False,
+        }
+        if self.half:
+            kwargs["half"] = True
+        try:
+            results = self.model.predict(imgs, **kwargs)
+            if len(results) != len(imgs):
+                raise TypeError("Model returned unexpected batch length")
+        except (TypeError, ValueError, AttributeError):
+            for im, off in zip(imgs, offsets):
+                yield from self._predict(im, off)
+            return
+        for res, (ox, oy) in zip(results, offsets):
+            boxes = res.boxes
+            if boxes is None:
+                continue
+            for box, conf, cls in zip(_to_list(boxes.xyxy), _to_list(boxes.conf), _to_list(boxes.cls)):
+                x1, y1, x2, y2 = (float(v) for v in box)
+                yield (x1 + ox, y1 + oy, x2 + ox, y2 + oy), float(conf), int(cls)
+
     def detect(self, image: PreprocessedImage) -> list[Detection]:
         img = image.image_bgr
-        raw = list(self._predict(img))
         tiled = self.tile_size > 0 and max(image.width, image.height) > self.tile_size * 1.25
         if tiled:
-            for x1, y1, x2, y2 in make_tiles(image.width, image.height, self.tile_size, self.tile_overlap):
-                raw.extend(self._predict(np.ascontiguousarray(img[y1:y2, x1:x2]), offset=(x1, y1)))
+            tiles = make_tiles(image.width, image.height, self.tile_size, self.tile_overlap)
+            batch_imgs = [img, *[np.ascontiguousarray(img[y1:y2, x1:x2]) for x1, y1, x2, y2 in tiles]]
+            offsets = [(0, 0), *[(x1, y1) for x1, y1, _x2, _y2 in tiles]]
+            raw = list(self._predict_batch(batch_imgs, offsets))
             keep = merge_detections(
                 np.array([r[0] for r in raw]).reshape(-1, 4),
                 np.array([r[1] for r in raw]),
@@ -184,6 +226,8 @@ class YoloDefectDetector(BaseDefectDetector):
                 self.iou_threshold,
             ) if raw else []
             raw = [raw[i] for i in keep]
+        else:
+            raw = list(self._predict(img))
 
         min_area = self.min_box_area_ratio * image.width * image.height
         out: list[Detection] = []
