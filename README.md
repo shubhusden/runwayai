@@ -52,7 +52,7 @@ RunwayAI is a cloud-native, AI-powered airport runway inspection platform built 
 
 ## Development Status
 
-Current milestone: **Phase 6 Completed — Backend & Database Integration** (Phases 3–4 run in labelled demo mode until trained YOLO weights exist)  
+Current milestone: **Phase 7 Completed — Runway Inspection Dashboard** (Phases 3–4 run in labelled demo mode until trained YOLO weights exist)  
 See [docs/phase-tracker.md](docs/phase-tracker.md) for the 10-phase roadmap.
 
 ---

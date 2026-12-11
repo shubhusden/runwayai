@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -19,6 +19,8 @@ import {
 
 import { RoleBadge } from '../components/StatusBadge'
 import { useAuth } from '../hooks/useAuth'
+import { api } from '../services/api'
+import type { HealthStatus } from '../types/api'
 
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
@@ -36,6 +38,25 @@ export function AppShell() {
   const { profile, signOut } = useAuth()
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [health, setHealth] = useState<HealthStatus | null>(null)
+
+  useEffect(() => {
+    let active = true
+    api
+      .getHealth()
+      .then((h) => {
+        if (active) setHealth(h)
+      })
+      .catch(() => {
+        if (active) setHealth(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const isYoloLive =
+    health?.ai_inference_mode?.toLowerCase() === 'yolo' && Boolean(health.ai_inference_configured)
 
   const handleLogout = async () => {
     await signOut()
@@ -122,6 +143,7 @@ export function AppShell() {
           <aside className="relative z-10 w-64 border-r border-slate-800 bg-[#0B1222]">
             <button
               type="button"
+              aria-label="Close navigation menu"
               onClick={() => setMobileOpen(false)}
               className="absolute right-3 top-3 rounded p-1 text-slate-400 hover:text-white"
             >
@@ -138,6 +160,7 @@ export function AppShell() {
           <div className="flex items-center gap-3">
             <button
               type="button"
+              aria-label="Open navigation menu"
               onClick={() => setMobileOpen(true)}
               className="rounded-lg border border-slate-800 p-1.5 text-slate-300 hover:bg-slate-800 lg:hidden"
             >
@@ -152,9 +175,21 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-amber-300">
-              AI Mode: Demo / Foundation
-            </span>
+            {health ? (
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider ${
+                  isYoloLive
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                    : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                }`}
+              >
+                {isYoloLive ? 'AI Mode: YOLO Live' : 'AI Mode: Demo'}
+              </span>
+            ) : (
+              <span className="rounded-full border border-slate-700 bg-slate-800/70 px-2.5 py-0.5 font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                API: Checking
+              </span>
+            )}
             <span className="hidden rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 font-mono text-[11px] text-sky-300 sm:inline-flex">
               Vercel + Supabase
             </span>
