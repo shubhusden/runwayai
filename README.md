@@ -52,7 +52,7 @@ RunwayAI is a cloud-native, AI-powered airport runway inspection platform built 
 
 ## Development Status
 
-Current milestone: **Phase 9 Completed — Testing & Optimization** (Phases 3–4 run in labelled demo mode until trained YOLO weights exist)  
+Current milestone: **Phase 10 Completed — Deployment Tooling, CI & Demonstration Pack** (ready for cloud provisioning on Vercel + Supabase + Modal/Render and trained YOLO weights)  
 See [docs/phase-tracker.md](docs/phase-tracker.md) for the 10-phase roadmap.
 
 ---
@@ -63,8 +63,9 @@ See [docs/phase-tracker.md](docs/phase-tracker.md) for the 10-phase roadmap.
 - [Research & ML Strategy](docs/research-and-ml-strategy.md)
 - [UI & Design System Wireframes](docs/ui-design-plan.md)
 - [Vercel + Supabase Setup & Deployment Guide](docs/deployment-vercel-supabase.md)
+- [Phase 10 Deployment & Demonstration Guide](docs/phase10-deployment-demonstration.md) · [Final Presentation Outline](docs/final-presentation.md)
 - [Development Phase Tracker](docs/phase-tracker.md)
-- [Inference Service](ml/inference/README.md) · [YOLO Training & Evaluation](ml/training/README.md)
+- [Inference Service](ml/inference/README.md) · [Inference Hosting (`ml/deploy/`)](ml/deploy/README.md) · [YOLO Training & Evaluation](ml/training/README.md)
 - [Third-Party Notices](THIRD_PARTY_NOTICES.md)
 
 ---

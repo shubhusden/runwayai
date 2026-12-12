@@ -24,6 +24,22 @@ class InferenceClient:
     def is_configured(self) -> bool:
         return bool(self.base_url)
 
+    async def health(self, *, timeout_seconds: float = 4.0) -> Optional[Dict[str, Any]]:
+        """Non-throwing probe of the independent inference service's public /health."""
+        if not self.is_configured:
+            return None
+        try:
+            async with httpx.AsyncClient(
+                timeout=min(self.settings.ai_inference_timeout_seconds, timeout_seconds)
+            ) as client:
+                resp = await client.get(f"{self.base_url}/health")
+            if resp.status_code == 200:
+                data = resp.json()
+                return data if isinstance(data, dict) else None
+        except httpx.HTTPError:
+            return None
+        return None
+
     async def detect(self, image_url: str, *, return_annotated: bool = True) -> Dict[str, Any]:
         if not self.is_configured:
             raise UpstreamError(

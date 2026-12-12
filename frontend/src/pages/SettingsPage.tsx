@@ -22,11 +22,15 @@ export function SettingsPage() {
     setFullName(profile?.full_name ?? '')
   }, [profile])
 
-  useEffect(() => {
+  const loadHealth = () => {
     api
-      .getHealth()
+      .getHealth(true)
       .then(setHealth)
       .catch(() => setHealth(null))
+  }
+
+  useEffect(() => {
+    loadHealth()
   }, [])
 
   useEffect(() => {
@@ -168,15 +172,28 @@ export function SettingsPage() {
           </form>
 
           <div className="rounded-xl border border-slate-800 bg-[#0F172A] p-5">
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-100">
-              <Cpu className="h-4 w-4 text-sky-400" />
-              Backend Runtime Diagnostics
-            </h2>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+                <Cpu className="h-4 w-4 text-sky-400" />
+                Backend Runtime Diagnostics
+              </h2>
+              <button
+                type="button"
+                onClick={loadHealth}
+                className="rounded border border-slate-700 bg-slate-800/70 px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-slate-700"
+              >
+                Re-check
+              </button>
+            </div>
             {health ? (
               <dl className="space-y-2 text-xs">
                 <div className="flex justify-between">
                   <dt className="text-slate-400">API Status</dt>
                   <dd className="font-mono text-emerald-400">{health.status.toUpperCase()}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt className="text-slate-400">Environment</dt>
+                  <dd className="font-mono text-slate-200">{health.environment}</dd>
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-slate-400">Platform</dt>
@@ -192,6 +209,30 @@ export function SettingsPage() {
                   <dt className="text-slate-400">AI Inference Mode</dt>
                   <dd className="font-mono text-amber-300">{health.ai_inference_mode}</dd>
                 </div>
+                <div className="flex justify-between">
+                  <dt className="text-slate-400">Inference Service</dt>
+                  <dd
+                    className={`font-mono ${
+                      health.inference_reachable
+                        ? 'text-emerald-400'
+                        : health.ai_inference_configured
+                          ? 'text-amber-300'
+                          : 'text-slate-400'
+                    }`}
+                  >
+                    {health.inference_reachable
+                      ? `Reachable (${health.inference_service_mode ?? 'unknown'})`
+                      : health.ai_inference_configured
+                        ? 'Configured (unreachable)'
+                        : 'Not configured'}
+                  </dd>
+                </div>
+                {health.inference_model_version && (
+                  <div className="flex justify-between">
+                    <dt className="text-slate-400">Model Version</dt>
+                    <dd className="font-mono text-sky-300">{health.inference_model_version}</dd>
+                  </div>
+                )}
               </dl>
             ) : (
               <p className="text-xs text-slate-400">

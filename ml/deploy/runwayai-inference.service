@@ -1,0 +1,15 @@
+[Unit]
+Description=RunwayAI Independent YOLO + OpenCV Inference Service
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/runwayai/ml
+EnvironmentFile=/opt/runwayai/ml/.env
+ExecStart=/opt/runwayai/ml/.venv/bin/uvicorn inference.app:app --host 0.0.0.0 --port 8001
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

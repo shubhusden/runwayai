@@ -57,4 +57,25 @@
 
 ## 3. Independent AI Inference Service (Phase 3+)
 
-Vercel Python serverless functions have a 250 MB deployment size limit and short execution timeouts. Therefore, `ml/inference/` (PyTorch + Ultralytics YOLO + OpenCV) runs as an independent service on a dedicated compute host (GPU/CPU VM, Modal, RunPod, Railway, or Hugging Face Spaces) and communicates with the Vercel FastAPI backend via signed Supabase image URLs.
+Vercel Python serverless functions have a 250 MB deployment size limit and short execution timeouts. Therefore, `ml/inference/` (PyTorch + Ultralytics YOLO + OpenCV) runs as an independent service on a dedicated compute host (Modal, Render, Railway, or a GPU/CPU VM) and communicates with the Vercel FastAPI backend via signed Supabase image URLs.
+
+Ready-to-use native Python deployment configs (no Docker) are provided in [`ml/deploy/`](../ml/deploy/README.md):
+- `ml/deploy/modal_app.py` (Modal serverless CPU/GPU + persistent model volume)
+- `ml/deploy/render.yaml` (Render native Python Web Service blueprint)
+- `ml/deploy/Procfile` (Railway / Railpack)
+- `ml/deploy/runwayai-inference.service` (Ubuntu `systemd` unit)
+
+---
+
+## 4. Post-Deployment Verification & CI
+
+1. **Automated CI:** `.github/workflows/ci.yml` runs backend `pytest`, ML `pytest`, and frontend `vitest` + `tsc` + `vite build` on every push and pull request to `main`.
+2. **Live Deployment Smoke Check:** Run the stdlib verification script against your deployed endpoints:
+   ```powershell
+   python scripts\verify_deployment.py `
+     --backend-url https://<your-app>.vercel.app `
+     --inference-url https://<your-inference-host> `
+     --inference-key "<same-key>" `
+     --check-supabase
+   ```
+   See [`docs/phase10-deployment-demonstration.md`](phase10-deployment-demonstration.md) for the complete production checklist and live demo walkthrough.

@@ -77,7 +77,8 @@ async function apiRequest<T>(
 }
 
 export const api = {
-  getHealth: () => apiRequest<HealthStatus>('/health', {}, false),
+  getHealth: (deep = false) =>
+    apiRequest<HealthStatus>(deep ? '/health?deep=true' : '/health', {}, false),
 
   getMe: () => apiRequest<Profile>('/auth/me'),
   updateMe: (fullName: string) =>

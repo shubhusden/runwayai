@@ -1,0 +1,25 @@
+# Render native Python blueprint (no Docker) for RunwayAI Inference Service.
+# For full PyTorch/YOLO CPU or GPU inference, switch requirements-service.txt
+# to requirements.txt on an instance with >= 2 GB RAM.
+services:
+  - type: web
+    name: runwayai-inference
+    runtime: python
+    rootDir: ml
+    plan: starter
+    buildCommand: pip install -r requirements-service.txt
+    startCommand: uvicorn inference.app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: INFERENCE_MODE
+        value: auto
+      - key: INFERENCE_API_KEY
+        sync: false
+      - key: INFERENCE_ALLOWED_IMAGE_HOSTS
+        value: "*.supabase.co"
+      - key: YOLO_MODEL_PATH
+        value: models/runway_defect_yolo.pt
+      - key: YOLO_DEVICE
+        value: cpu

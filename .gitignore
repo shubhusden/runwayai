@@ -46,6 +46,7 @@ ml/datasets/processed/*
 !ml/datasets/processed/.gitkeep
 ml/models/*
 !ml/models/.gitkeep
+demo_samples/
 *.pt
 *.onnx
 *.engine

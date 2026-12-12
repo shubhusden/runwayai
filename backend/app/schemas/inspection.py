@@ -159,4 +159,7 @@ class HealthOut(BaseModel):
     supabase_configured: bool
     ai_inference_mode: str
     ai_inference_configured: bool = False
+    inference_reachable: Optional[bool] = None
+    inference_service_mode: Optional[str] = None
+    inference_model_version: Optional[str] = None
     timestamp: datetime

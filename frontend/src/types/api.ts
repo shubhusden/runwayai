@@ -334,6 +334,9 @@ export interface HealthStatus {
   supabase_configured: boolean
   ai_inference_mode: string
   ai_inference_configured?: boolean
+  inference_reachable?: boolean | null
+  inference_service_mode?: string | null
+  inference_model_version?: string | null
   timestamp: string
 }
 
